@@ -189,8 +189,10 @@ function createSummaryV2(overrides?: Partial<SummaryV2>): SummaryV2 {
 describe("buildHtmlReport", () => {
   it("opens with a single verdict and omits an empty findings section", () => {
     const html = buildHtmlReport(summary);
-    expect(html.match(/<h1[^>]*>Audit passed<\/h1>/g)).toHaveLength(1);
-    expect(html).toContain('<dl class="checks" aria-label="Check results">');
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain('<h1 class="target">https://example.com</h1>');
+    expect(html).toContain('<span class="verdict pass">Audit passed</span>');
+    expect(html).toContain('<table class="checks" aria-label="Check results">');
     expect(html).toContain('data-view-mode="simple"');
     expect(html).toContain('data-view-mode="detailed"');
     expect(html).not.toContain('id="action-plan"');
@@ -637,6 +639,7 @@ describe("buildHtmlReport", () => {
 
     const html = buildHtmlReport(aggregateReport);
     expect(html).toContain("Aggregate report for 2 pages");
+    expect(html).toContain("of 2 pages checked");
     expect(html).toContain("<h2>Audited pages</h2>");
     expect(html).toContain(
       '<li data-view-nav="simple"><a class="jump-nav-link" href="#target-coverage">'

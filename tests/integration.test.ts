@@ -6,6 +6,9 @@ import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright";
+import { resolveBrowserExecutablePath } from "../src/utils/browserExecutable.js";
 import {
   cleanupRepoRootNoise,
   closeFixtureServer,
@@ -447,6 +450,24 @@ describe("CLI integration", () => {
         expect(changedResult?.mismatchRatio).toBeGreaterThan(0);
         expect(changedResult?.diffPath).toBeTruthy();
         expect(existsSync(path.join(changedOutDir, changedResult!.diffPath!))).toBe(true);
+        const browser = await chromium.launch({
+          executablePath: resolveBrowserExecutablePath(process.env.CHROME_PATH)
+        });
+        try {
+          const page = await browser.newPage({ reducedMotion: "reduce" });
+          await page.goto(pathToFileURL(path.join(changedOutDir, "report.html")).href);
+          const link = page.getByRole("link", { name: "Visual comparison", exact: true });
+          const details = page.locator("#visual-comparisons");
+          await link.press("Enter");
+          await details.waitFor();
+          await page.getByRole("button", { name: "Summary", exact: true }).click();
+          expect(await details.isVisible()).toBe(false);
+          await link.press("Enter");
+          await details.waitFor();
+          expect(await details.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+        } finally {
+          await browser.close();
+        }
       } finally {
         if (visualServer) {
           await closeFixtureServer(visualServer);

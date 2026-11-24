@@ -130,7 +130,7 @@ describe("HTML report template", () => {
     const html = buildHtmlReport(createSummary());
 
     expect(html).toContain("Web Quality Gatekeeper");
-    expect(html).toContain('<h1 class="verdict">Audit passed</h1>');
+    expect(html).toContain('<span class="verdict pass">Audit passed</span>');
     const headings = [
       "Lighthouse scores",
       "Lab timings",
@@ -149,8 +149,10 @@ describe("HTML report template", () => {
   it("shows measurable scores with accessible breakdown controls and visual evidence", () => {
     const html = buildHtmlReport(createSummary());
     expect(html.match(/<button[^>]+data-gauge-key=/g)).toHaveLength(4);
-    expect(html).toContain('<strong class="grade">92</strong>');
-    expect(html).toContain("out of 100. Show breakdown.");
+    expect(html).toContain('<td class="grade">92</td>');
+    expect(html).toContain("Score / 100");
+    expect(html).toContain('<img slot="baseline" loading="lazy" src="../baselines/home.png"');
+    expect(html).toContain('<img slot="current" loading="lazy" src="screenshots/home.png"');
     expect(html).toContain('aria-controls="gauge-detail-performance"');
     for (const file of ["../baselines/home.png", "screenshots/home.png", "diffs/home.png"]) {
       expect(html).toContain(`src="${file}"`);
@@ -235,7 +237,8 @@ describe("HTML report template", () => {
     );
     expect(html).toContain("Resource-level transfer data was not provided in summary data.");
     expect(html).toContain('class="pill skipped"');
-    expect(html).toContain("Score unavailable. Show breakdown.");
+    expect(html).toContain('<td class="grade">n/a</td>');
+    expect(html).toContain("<td>Not measured</td>");
     expect(html).toContain('<td class="unknown">Unavailable</td>');
   });
 

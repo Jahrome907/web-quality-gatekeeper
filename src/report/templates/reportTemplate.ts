@@ -1,8 +1,8 @@
+import { comparisonScript } from "./imageComparison.js";
 import { reportStyles } from "./reportStyles.js";
 import type { Summary, SummaryV2 } from "../summary.js";
 import type { ReportViewModel } from "../viewModel.js";
 
-type ScoreTone = "good" | "warn" | "bad" | "muted";
 type VitalState = "pass" | "needs-improvement" | "fail" | "unknown";
 type GaugeKey = "performance" | "accessibility" | "best-practices" | "seo";
 
@@ -153,19 +153,6 @@ function pickField(record: Record<string, unknown> | null, keys: string[]): unkn
   return undefined;
 }
 
-function scoreTone(score: number | null | undefined): ScoreTone {
-  if (typeof score !== "number") {
-    return "muted";
-  }
-  if (score >= 0.9) {
-    return "good";
-  }
-  if (score >= 0.5) {
-    return "warn";
-  }
-  return "bad";
-}
-
 function statusPill(status: string): string {
   const normalized = status.toLowerCase();
   return `<span class="pill ${normalized}">${escapeHtml(formatStatusLabel(status))}</span>`;
@@ -220,14 +207,10 @@ function renderGalleryOverflow(items: string[], noun: string, containerClass: st
 
 function renderScore(label: string, score: number | null | undefined, key: GaugeKey): string {
   const value = typeof score === "number" ? Math.round(clamp(score, 0, 1) * 100) : null;
-  return `<button type="button" class="score-button ${scoreTone(score)}" data-gauge-key="${key}"
-    aria-expanded="false" aria-controls="gauge-detail-${key}">
-    <span class="score-label">${escapeHtml(label)}</span>
-    <span class="score-affordance" aria-hidden="true"></span>
-    <strong class="grade">${value ?? "n/a"}</strong>
-    <span class="sr-only">${value === null ? "Score unavailable." : "out of 100."} Show breakdown.</span>
-    <span aria-hidden="true" class="score-track"><i style="width:${value ?? 0}%"></i></span>
-  </button>`;
+  return `<tr><th scope="row">
+    <button type="button" class="score-button" data-gauge-key="${key}" aria-expanded="false" aria-controls="gauge-detail-${key}">
+      <span class="score-label">${escapeHtml(label)}</span><span class="sr-only"> score breakdown</span>
+    </button></th><td class="grade">${value ?? "n/a"}</td></tr>`;
 }
 
 function vitalState(value: number | null, def: VitalDefinition): VitalState {
@@ -776,6 +759,17 @@ export function renderReportTemplate(
                   result.engine ? `<span>${escapeHtml(result.engine)}</span>` : ""
                 }</div>
               </header>
+              ${
+                baselinePath && currentPath
+                  ? `<details class="comparison-preview">
+                <summary>Compare images</summary>
+                <wqg-compare>
+                  <img slot="baseline" loading="lazy" src="${escapeHtml(baselinePath)}" alt="${escapeHtml(result.name)} baseline">
+                  <img slot="current" loading="lazy" src="${escapeHtml(currentPath)}" alt="${escapeHtml(result.name)} current">
+                </wqg-compare>
+              </details>`
+                  : ""
+              }
               <div class="visual-grid">
                 <figure>
                   ${
@@ -949,17 +943,50 @@ export function renderReportTemplate(
   const headerTargetMarkup = escapeHtml(view.displayTarget);
   const verdict = view.overallStatus === "pass" ? "Audit passed" : "Audit failed";
   const hasFindings = insightRecommendations.length > 0 || view.trendInsights.length > 0;
+  const budgetChecks = Object.values(perf?.budgetResults ?? {});
+  const comparisons =
+    visual?.results.filter((result) => result.status === "diffed" && result.mismatchRatio !== null)
+      .length ?? 0;
   const checks = [
-    ["Browser", view.steps.playwright, hasFindings ? "action-plan" : null],
-    ["Accessibility", view.steps.a11y, "accessibility-violations"],
-    ["Performance", view.steps.perf, "core-web-vitals"],
-    ["Visual comparison", view.steps.visual, "visual-comparisons"]
+    [
+      "playwright",
+      "Browser",
+      "playwright-captures",
+      `${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"}`
+    ],
+    [
+      "a11y",
+      "Accessibility",
+      "accessibility-violations",
+      a11y ? `${a11y.violations} violation${a11y.violations === 1 ? "" : "s"}` : null
+    ],
+    [
+      "perf",
+      "Performance",
+      "core-web-vitals",
+      budgetChecks.length
+        ? `${budgetChecks.filter(Boolean).length} of ${budgetChecks.length} budgets met`
+        : null
+    ],
+    [
+      "visual",
+      "Visual comparison",
+      "visual-comparisons",
+      visual ? `${comparisons} of ${visual.results.length} images compared` : null
+    ]
   ] as const;
   const checkRows = checks
-    .map(([label, status, section]) => {
-      const target = isAggregateView ? "target-coverage" : section;
-      const name = status === "fail" && target ? `<a href="#${target}">${label}</a>` : label;
-      return `<div><dt>${name}</dt><dd>${statusPill(status)}</dd></div>`;
+    .map(([key, label, detail, observation]) => {
+      const status = view.steps[key];
+      const pages = isAggregateView ? view.aggregate!.pages : null;
+      const evidence = pages
+        ? `${pages.filter((page) => page.steps[key] !== "skipped").length} of ${pages.length} pages checked`
+        : status === "skipped"
+          ? null
+          : observation;
+      const target = pages ? "target-coverage" : detail;
+      const name = status === "fail" ? `<a href="#${target}">${label}</a>` : label;
+      return `<tr><th scope="row">${name}</th><td>${statusPill(status)}</td><td>${evidence ?? "Not measured"}</td></tr>`;
     })
     .join("");
   const targetCoverageRows = isAggregateView
@@ -1040,22 +1067,27 @@ export function renderReportTemplate(
 </head>
 <body>
   <a class="skip" href="#overview">Skip to results</a>
-  <div class="container">
-    <header class="report-bar">
-      <div class="brand"><span class="wordmark">wqg</span><span class="brand-label">Audit report</span></div>
-      <div class="report-actions">
-        <div class="view-toggle-group" role="group" aria-label="Report view">
-          <button class="view-toggle" data-view-mode="simple" type="button" aria-pressed="false">Summary</button>
-          <button class="view-toggle" data-view-mode="detailed" type="button" aria-pressed="true">Diagnostics</button>
-        </div>
-        <details class="menu" name="report-menus"><summary>Sections</summary>
-          <nav class="menu-panel" aria-label="Report sections">
+  <header class="report-bar">
+    <a class="brand" href="#overview"><i class="gate-mark" aria-hidden="true"></i>Web Quality Gatekeeper</a>
+    <div class="report-actions">
+      <button id="mobile-sections" type="button" aria-expanded="false" aria-controls="report-sections">Sections</button>
+      <details class="menu"><summary>Tools</summary><div class="menu-panel">
+        <button id="copy-summary" type="button">Copy summary</button>
+        <button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button>
+        <button id="shortcuts-toggle" type="button" aria-controls="shortcuts-overlay" aria-expanded="false" aria-haspopup="dialog">Keyboard shortcuts</button>
+      </div></details>
+    </div>
+  </header>
+  <div class="report-layout">
+    <aside id="report-sections">
+      <nav aria-label="Report sections">
+        <h2>Run details</h2>
       <ul class="jump-nav-list">
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#overview">Overview</a></li>
+        <li data-view-nav="simple"><a class="jump-nav-link" href="#overview">Check results</a></li>
         ${hasFindings ? '<li data-view-nav="simple"><a class="jump-nav-link" href="#action-plan">Findings</a></li>' : ""}
         ${isAggregateView ? '<li data-view-nav="simple"><a class="jump-nav-link" href="#target-coverage">Targets</a></li>' : ""}
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#category-scores">Scores</a></li>
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#core-web-vitals">Vitals</a></li>
+        <li data-view-nav="simple"><a class="jump-nav-link" href="#category-scores">Lighthouse scores</a></li>
+        <li data-view-nav="simple"><a class="jump-nav-link" href="#core-web-vitals">Lab timings</a></li>
         <li data-view-nav="simple"><a class="jump-nav-link" href="#playwright-captures">Screenshots</a></li>
         <li data-view-nav="simple"><a class="jump-nav-link" href="#accessibility-summary">Accessibility</a></li>
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#accessibility-violations">Violations</a></li>
@@ -1064,25 +1096,24 @@ export function renderReportTemplate(
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#runtime-errors">Runtime</a></li>
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#resource-breakdown">Resources</a></li>
       </ul>
-          </nav>
-        </details>
-        <details class="menu" name="report-menus"><summary>Tools</summary>
-          <div class="menu-panel">
-            <button id="copy-summary" type="button">Copy summary</button>
-            <button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button>
-            <button id="shortcuts-toggle" type="button" aria-controls="shortcuts-overlay" aria-expanded="false" aria-haspopup="dialog">Keyboard shortcuts</button>
-          </div>
-        </details>
+      </nav>
+      <div class="view-toggle-group" role="group" aria-label="Report view">
+        <button class="view-toggle" data-view-mode="simple" type="button" aria-pressed="false">Summary</button>
+        <button class="view-toggle" data-view-mode="detailed" type="button" aria-pressed="true">Diagnostics</button>
       </div>
-    </header>
+    </aside>
     <main>
     <section id="overview" class="overview" tabindex="-1" data-view-section="simple">
-      <div>
-        <h1 class="verdict">${verdict}</h1>
-        <p class="target">${headerTargetMarkup}</p>
-        <p class="run-meta"><time data-iso="${escapeHtml(view.startedAt)}" datetime="${escapeHtml(view.startedAt)}">${escapeHtml(view.startedAt)}</time> · ${formatNumber(view.durationMs / 1000, 2)} s</p>
-      </div>
-      <dl class="checks" aria-label="Check results">${checkRows}</dl>
+      <h1 class="target">${headerTargetMarkup}</h1>
+      <p class="run-meta"><span class="verdict ${view.overallStatus}">${verdict}</span>
+        <time data-iso="${escapeHtml(view.startedAt)}" datetime="${escapeHtml(view.startedAt)}">${escapeHtml(view.startedAt)}</time>
+        <span>${formatNumber(view.durationMs / 1000, 2)} s</span>
+      </p>
+      <h2>Check results</h2>
+      <table class="checks" aria-label="Check results">
+        <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Evidence</th></tr></thead>
+        <tbody>${checkRows}</tbody>
+      </table>
     </section>
     ${
       hasFindings
@@ -1093,9 +1124,10 @@ export function renderReportTemplate(
     }
     ${targetCoverageSection}
 
+    <div class="measurements">
     <section id="category-scores" class="section" data-view-section="simple">
-      <div class="section-heading"><h2>Lighthouse scores</h2><span class="unit">out of 100</span></div>
-      <div class="score-list">${scoreMarkup}</div>
+      <h2>Lighthouse scores</h2>
+      <table class="score-list"><thead><tr><th scope="col">Category</th><th scope="col">Score / 100</th></tr></thead><tbody>${scoreMarkup}</tbody></table>
       ${gaugeDetailsMarkup}
     </section>
 
@@ -1108,6 +1140,7 @@ export function renderReportTemplate(
       </table>
     </section>
 
+    </div>
     <section id="playwright-captures" class="section" data-view-section="simple">
       <h2>Screenshots</h2>
       <div class="capture-gallery">
@@ -1272,6 +1305,7 @@ export function renderReportTemplate(
     </div>
   </div>
   <script>
+    ${visual?.results.some((result) => result.baselinePath && result.currentPath) ? comparisonScript : ""}
     (() => {
       const themeKey = "wqg-theme";
       const viewKey = "wqg-view";
@@ -1331,22 +1365,55 @@ export function renderReportTemplate(
       const storedView = readPreference(viewKey);
       const initialView = storedView === "simple" || storedView === "detailed" ? storedView : "simple";
       applyView(initialView);
-      const revealHash = () => {
-        const target = document.getElementById(location.hash.slice(1));
-        if (target?.closest('[data-view-section="detailed"]')) {
-          applyView("detailed");
-          target.scrollIntoView();
-        }
+      const revealSection = (target) => {
+        if (!target) return;
+        if (target.closest('[data-view-section="detailed"]')) applyView("detailed");
+        target.tabIndex = -1;
+        target.focus({preventScroll: true});
+        target.scrollIntoView();
       };
+      const revealHash = () => revealSection(document.getElementById(location.hash.slice(1)));
       revealHash();
       window.addEventListener("hashchange", revealHash);
-      document.querySelectorAll(".menu nav a").forEach((link) => {
+      document.querySelectorAll(".checks a").forEach(link =>
+        link.addEventListener("click", () => revealSection(document.getElementById(link.hash.slice(1))))
+      );
+      const bar = document.querySelector(".report-bar");
+      const sidebar = document.getElementById("report-sections");
+      const navButton = document.getElementById("mobile-sections");
+      const setNavigation = (open) => {
+        sidebar.toggleAttribute("data-open", open);
+        navButton.setAttribute("aria-expanded", String(open));
+      };
+      navButton.addEventListener("click", () => setNavigation(!sidebar.hasAttribute("data-open")));
+      sidebar.querySelectorAll("a").forEach((link) => {
         link.addEventListener("click", () => {
-          link.closest("details").open = false;
+          setNavigation(false);
           const section = document.getElementById(link.hash.slice(1));
-          if (section) { section.tabIndex = -1; section.focus(); }
+          if (section) { section.tabIndex = -1; section.focus({preventScroll: true}); }
         });
       });
+      const trackHeader = () => bar.toggleAttribute("data-scrolled", window.scrollY > 12);
+      trackHeader();
+      window.addEventListener("scroll", trackHeader, {passive: true});
+      document.addEventListener("click", event => {
+        if (!sidebar.contains(event.target) && !navButton.contains(event.target)) setNavigation(false);
+        const menu = bar.querySelector(".menu[open]");
+        if (menu && !menu.contains(event.target)) menu.open = false;
+      });
+      const sectionLinks = new Map(Array.from(sidebar.querySelectorAll("a"), link => [link.hash.slice(1), link]));
+      const updateSection = () => {
+        const visible = Array.from(sectionLinks.keys(), id => document.getElementById(id))
+          .filter(section => section?.getClientRects().length && section.getBoundingClientRect().top <= 140);
+        const current = visible[visible.length - 1]?.id ?? "overview";
+        sectionLinks.forEach((link, id) => {
+          if (id === current) link.setAttribute("aria-current", "location");
+          else link.removeAttribute("aria-current");
+        });
+      };
+      const sectionObserver = new IntersectionObserver(updateSection, { rootMargin: "-65px 0px -60% 0px" });
+      sectionLinks.forEach((link, id) => sectionObserver.observe(document.getElementById(id)));
+      updateSection();
 
       themeButton.addEventListener("click", () => {
         const isDark = root.getAttribute("data-theme") === "dark";
@@ -1360,7 +1427,12 @@ export function renderReportTemplate(
           const mode = button.getAttribute("data-view-mode");
           if (!mode) return;
           applyView(mode);
+          updateSection();
           savePreference(viewKey, mode);
+          if (sidebar.hasAttribute("data-open")) {
+            setNavigation(false);
+            navButton.focus();
+          }
         });
       });
 
@@ -1373,7 +1445,7 @@ export function renderReportTemplate(
           panel.hidden = !isTarget;
           if (isTarget) {
             activeFound = true;
-            panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            panel.scrollIntoView({ block: "nearest", behavior: "auto" });
           }
         });
 
@@ -1473,7 +1545,7 @@ export function renderReportTemplate(
       if (copyButton) {
         copyButton.addEventListener("click", () => {
           const scores = Array.from(document.querySelectorAll(".score-button"), (button) =>
-            button.querySelector(".score-label").textContent + ": " + button.querySelector(".grade").textContent
+            button.querySelector(".score-label").textContent + ": " + button.closest("tr").querySelector(".grade").textContent
           );
           const text = [document.querySelector(".verdict").textContent,
             document.querySelector(".target").textContent, ...scores].join("\\n");
@@ -1548,6 +1620,7 @@ export function renderReportTemplate(
         switch (event.key) {
           case "Escape":
             if (openDialog) closeAllOverlays();
+            else if (sidebar.hasAttribute("data-open")) { setNavigation(false); navButton.focus(); }
             else {
               const menu = document.querySelector(".menu[open]");
               if (menu) { menu.open = false; menu.querySelector("summary").focus(); }

@@ -1,6 +1,6 @@
 # Provenance
 
-The fixture measurements, screenshots, and configuration in `docs/proof/` were recorded with version 3.2.4. The public HTML sample renders that summary with the current report template. Run `npm run docs:sample` to rebuild the HTML and its preview image.
+The fixture measurements, screenshots, and configuration in `docs/proof/` were recorded with version 3.2.4. The public HTML sample renders that summary with the current report template. Run `npm run docs:sample` to rebuild the HTML and its preview. The same command captures the release-check table from the local fixture twice, changing row padding from 10px to 3px for the interactive comparison on the project site.
 
 ## Reproduce the fixture bundle
 
