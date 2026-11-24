@@ -26,41 +26,6 @@ function getActionRunPrelude(): string {
   return lines.slice(0, commandIndex).join("\n").trimEnd();
 }
 
-function resolvePolicyReference(inputPolicy: string): string {
-  const prelude = getActionRunPrelude();
-  const envPrelude = (
-    [
-      ["GITHUB_WORKSPACE", "/tmp/wqg-workspace"],
-      ["GITHUB_ACTION_PATH", "/tmp/wqg-action"],
-      ["GITHUB_OUTPUT", "/dev/null"],
-      ["INPUT_URL", "https://example.com"],
-      ["INPUT_CONFIG", "configs/default.json"],
-      ["INPUT_BASELINE", "baselines"],
-      ["INPUT_POLICY", inputPolicy],
-      ["INPUT_A11Y", "true"],
-      ["INPUT_PERF", "true"],
-      ["INPUT_VISUAL", "true"],
-      ["INPUT_ALLOW_INTERNAL", "false"],
-      ["INPUT_HEADERS", ""],
-      ["INPUT_COOKIES", ""]
-    ] satisfies Array<[string, string]>
-  )
-    .map(([key, value]) => `export ${key}=${toBashLiteral(value)}`)
-    .join("\n");
-  const result = spawnSync("bash", ["-lc", "bash -s"], {
-    cwd: ROOT,
-    encoding: "utf8",
-    input: `set -euo pipefail\n${envPrelude}\n${prelude}\nprintf '%s' "$POLICY_REFERENCE"\n`,
-    env: process.env
-  });
-
-  if (result.status !== 0) {
-    throw new Error(result.stderr || result.stdout || "Failed to resolve action policy reference.");
-  }
-
-  return result.stdout.trim();
-}
-
 function evaluateActionPrelude(
   expression: string,
   overrides: Array<[string, string]> = []
@@ -86,7 +51,7 @@ function evaluateActionPrelude(
   )
     .map(([key, value]) => `export ${key}=${toBashLiteral(value)}`)
     .join("\n");
-  const result = spawnSync("bash", ["-lc", "bash -s"], {
+  const result = spawnSync("bash", ["-l", "-s"], {
     cwd: ROOT,
     encoding: "utf8",
     input: `set -euo pipefail\n${envPrelude}\n${prelude}\nprintf '%s' "${expression}"\n`,
@@ -103,18 +68,13 @@ function evaluateActionPrelude(
 }
 
 describe.skipIf(!HAS_ACTION_BASH)("composite action policy path resolution", () => {
-  it("preserves built-in policy names instead of rewriting them as workspace paths", () => {
-    expect(resolvePolicyReference("marketing")).toBe("marketing");
-    expect(resolvePolicyReference("policy:docs")).toBe("policy:docs");
-  });
-
-  it("resolves non-built-in policy paths relative to GITHUB_WORKSPACE", () => {
-    expect(resolvePolicyReference("configs/policies/custom.json")).toBe(
-      "/tmp/wqg-workspace/configs/policies/custom.json"
-    );
-    expect(resolvePolicyReference("policy:configs/policies/custom.json")).toBe(
-      "/tmp/wqg-workspace/configs/policies/custom.json"
-    );
+  it.each([
+    ["marketing", "marketing"],
+    ["policy:docs", "policy:docs"],
+    ["configs/policies/custom.json", "/tmp/wqg-workspace/configs/policies/custom.json"],
+    ["policy:configs/policies/custom.json", "/tmp/wqg-workspace/configs/policies/custom.json"]
+  ])("resolves policy %s to %s", (input, expected) => {
+    expect(evaluateActionPrelude("$POLICY_REFERENCE", [["INPUT_POLICY", input]])).toBe(expected);
   });
 
   it("preserves native GITHUB_WORKSPACE only when the bash node runtime is win32", () => {
