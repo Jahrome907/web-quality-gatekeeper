@@ -450,9 +450,8 @@ describe("CLI integration", () => {
         expect(changedResult?.mismatchRatio).toBeGreaterThan(0);
         expect(changedResult?.diffPath).toBeTruthy();
         expect(existsSync(path.join(changedOutDir, changedResult!.diffPath!))).toBe(true);
-        const browser = await chromium.launch({
-          executablePath: resolveBrowserExecutablePath(process.env.CHROME_PATH)
-        });
+        const executablePath = resolveBrowserExecutablePath(process.env.CHROME_PATH);
+        const browser = await chromium.launch(executablePath ? { executablePath } : {});
         try {
           const page = await browser.newPage({ reducedMotion: "reduce" });
           await page.goto(pathToFileURL(path.join(changedOutDir, "report.html")).href);
