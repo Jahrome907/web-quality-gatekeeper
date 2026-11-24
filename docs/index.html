@@ -5,241 +5,166 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Web Quality Gatekeeper runs browser smoke, accessibility, performance, and visual checks in GitHub Actions."
+      content="Run browser, accessibility, performance, and visual checks on a deployed site from the command line or GitHub Actions."
     />
-    <meta name="theme-color" content="#ffffff" />
     <title>Web Quality Gatekeeper</title>
-    <style>
-      :root {
-        color-scheme: light;
-        --text: #1f2328;
-        --muted: #59636e;
-        --border: #d1d9e0;
-        --subtle: #f6f8fa;
-        --link: #0969da;
-        --success: #1a7f37;
-      }
-      * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; }
-      body {
-        margin: 0;
-        background: #fff;
-        color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        font-size: 16px;
-        line-height: 1.5;
-      }
-      a { color: var(--link); text-decoration: none; }
-      a:hover { text-decoration: underline; }
-      main p a:not(.button), figcaption a { text-decoration: underline; text-underline-offset: 0.12em; }
-      a:focus-visible, pre:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-      code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
-      code { padding: 0.12em 0.3em; border-radius: 4px; background: var(--subtle); font-size: 0.88em; }
-      .skip-link {
-        position: fixed;
-        inset-block-start: 8px;
-        inset-inline-start: 8px;
-        z-index: 10;
-        padding: 8px 12px;
-        background: var(--text);
-        color: #fff;
-        transform: translateY(-150%);
-      }
-      .skip-link:focus { transform: translateY(0); }
-      .container { inline-size: min(880px, calc(100% - 40px)); margin-inline: auto; }
-      header { border-block-end: 1px solid var(--border); background: var(--subtle); }
-      .header-inner {
-        display: flex;
-        min-block-size: 64px;
-        align-items: center;
-        justify-content: space-between;
-        gap: 20px;
-      }
-      .brand {
-        display: inline-flex;
-        min-inline-size: 0;
-        align-items: center;
-        color: var(--text);
-        font-weight: 600;
-      }
-      nav { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.9rem; }
-      nav a { display: inline-flex; min-block-size: 32px; align-items: center; }
-      main { padding-block: 48px 72px; }
-      main:focus { outline: 2px solid var(--link); outline-offset: 4px; }
-      h1, h2 { padding-block-end: 0.3em; border-block-end: 1px solid var(--border); line-height: 1.25; }
-      h1 { margin: 0; font-size: clamp(2rem, 6vw, 2.5rem); font-weight: 600; }
-      h2 { margin-block: 48px 16px; font-size: 1.5rem; font-weight: 600; }
-      .lead { max-inline-size: 68ch; margin-block: 18px 0; color: var(--muted); font-size: 1.08rem; }
-      .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-block-start: 24px; }
-      .button {
-        display: inline-flex;
-        min-block-size: 36px;
-        align-items: center;
-        padding-inline: 14px;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: var(--subtle);
-        color: var(--text);
-        font-size: 0.9rem;
-        font-weight: 600;
-      }
-      .button:hover { background: #eef1f4; text-decoration: none; }
-      .button.primary { border-color: #1f883d; background: #1f883d; color: #fff; }
-      .button.primary:hover { background: #1a7f37; }
-      .availability { inline-size: 100%; margin-block-start: 32px; border-collapse: collapse; font-size: 0.94rem; }
-      .availability th, .availability td { padding: 10px 12px; border: 1px solid var(--border); text-align: start; }
-      .availability th { inline-size: 32%; background: var(--subtle); font-weight: 600; }
-      .available { color: var(--success); font-weight: 600; }
-      .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 32px; padding-inline-start: 22px; }
-      .report { margin: 24px 0 0; }
-      .report img { display: block; inline-size: 100%; block-size: auto; border: 1px solid var(--border); border-radius: 6px; }
-      figcaption { margin-block-start: 8px; color: var(--muted); font-size: 0.88rem; }
-      pre {
-        max-inline-size: 100%;
-        margin-block: 16px 0;
-        overflow: auto;
-        padding: 16px;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: var(--subtle);
-        font-size: 0.84rem;
-        line-height: 1.55;
-      }
-      pre code { padding: 0; background: transparent; font-size: inherit; }
-      .note { margin-block-start: 20px; padding: 12px 16px; border-inline-start: 4px solid #bf8700; background: #fff8c5; }
-      footer { padding-block: 28px; border-block-start: 1px solid var(--border); color: var(--muted); font-size: 0.88rem; }
-      .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; }
-      .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
-      @media (max-width: 600px) {
-        .container { inline-size: min(100% - 28px, 880px); }
-        .header-inner { align-items: flex-start; flex-direction: column; gap: 8px; padding-block: 12px; }
-        nav { gap: 12px; }
-        main { padding-block-start: 36px; }
-        .checks { grid-template-columns: 1fr; }
-        .availability th { inline-size: 42%; }
-      }
-      @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-    </style>
+    <link
+      rel="preload"
+      href="assets/fonts/instrument-sans-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="assets/site.css" />
   </head>
   <body>
-    <a class="skip-link" href="#main">Skip to main content</a>
-    <header>
-      <div class="container header-inner">
-        <a class="brand" href="#main">Web Quality Gatekeeper</a>
-        <nav aria-label="Primary navigation">
-          <a href="#install">Install</a>
-          <a href="proof/fixture-report.html">Sample report</a>
-          <a href="https://github.com/Jahrome907/web-quality-gatekeeper">Repository</a>
-        </nav>
-      </div>
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="shell masthead">
+      <a class="wordmark" href="#main" aria-label="wqg home">wqg</a>
+      <nav aria-label="Primary">
+        <a href="#install">Setup</a>
+        <a href="case-study/project-pages.html">Case study</a>
+        <a href="https://github.com/Jahrome907/web-quality-gatekeeper">GitHub</a>
+      </nav>
     </header>
-    <main id="main" class="container" tabindex="-1">
-      <h1>Web Quality Gatekeeper</h1>
-      <p class="lead">
-        A GitHub Action and npm CLI for browser smoke checks, accessibility scans,
-        Lighthouse budgets, and visual comparisons. Each run produces an HTML report plus stable
-        JSON and Markdown artifacts for CI.
-      </p>
-      <p>Examples target 5.0.0 and require its publication before use. Check <a href="https://github.com/Jahrome907/web-quality-gatekeeper/releases">Releases</a> and <a href="https://www.npmjs.com/package/web-quality-gatekeeper">npm</a> for availability. Read the <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/docs/migrations/v5.md">migration guide</a> when upgrading a native configuration.</p>
-      <div class="actions">
-        <a class="button primary" href="#install">Use the GitHub Action</a>
-        <a class="button" href="proof/fixture-report.html">Open the sample report</a>
+    <main id="main" class="shell" tabindex="-1">
+      <div class="intro">
+        <div>
+          <h1>Web Quality Gatekeeper</h1>
+          <p class="lead">
+            Test a deployed URL from your terminal or GitHub Actions. Inspect failures and
+            screenshot diffs in the HTML report.
+          </p>
+          <div class="actions">
+            <a class="button" href="#install">Quick start</a>
+            <a class="text-link" href="proof/fixture-report.html">Open sample report</a>
+          </div>
+        </div>
+        <figure>
+          <div class="report-preview">
+            <img
+              src="assets/report-screenshot.png"
+              alt="Fixture report with scores for performance, accessibility, and best practices."
+              width="1040"
+              height="500"
+            />
+          </div>
+          <figcaption>
+            <span>Fixture data · v3.2.4</span
+            ><a href="proof/fixture-summary.v2.json">Summary JSON</a>
+          </figcaption>
+        </figure>
       </div>
-      <table class="availability" aria-label="Supported entry points">
-        <tbody>
-          <tr><th scope="row">GitHub Action</th><td class="available">Targets <code>@v5</code></td></tr>
-          <tr><th scope="row">Local CLI</th><td>Install from npm with Node.js 22.19 or later</td></tr>
-        </tbody>
-      </table>
-      <h2>What it checks</h2>
-      <ul class="checks">
-        <li>Playwright navigation and runtime errors</li>
-        <li>axe-core accessibility violations</li>
-        <li>Lighthouse performance budgets</li>
-        <li>Pixel-level visual differences</li>
-        <li>Screenshot capture</li>
-        <li>Multi-page rollups and trend history</li>
-      </ul>
-      <figure class="report">
-        <img
-          src="assets/report-screenshot.png"
-          alt="Web Quality Gatekeeper report showing audit status and category scores"
-          width="2313"
-          height="1098"
-          loading="lazy"
-        />
-        <figcaption>
-          Report from the committed 3.2.4 fixture run. Open the <a href="proof/fixture-report.html">HTML report</a>
-          or <a href="proof/fixture-summary.v2.json">summary JSON</a>.
-        </figcaption>
-      </figure>
-      <h2 id="install">GitHub Actions</h2>
-      <p>Add the stable major tag to a workflow. The <code>policy</code> input is optional; this example uses the Action defaults.</p>
-      <pre tabindex="0" aria-label="GitHub Action usage example"><code>- uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      <section class="row checks" aria-labelledby="checks">
+        <h2 id="checks">Checks</h2>
+        <ul>
+          <li>Playwright navigation and HTTP errors</li>
+          <li>Accessibility violations with axe-core</li>
+          <li>Lighthouse performance budgets</li>
+          <li>Pixel diffs against reviewed baselines</li>
+        </ul>
+      </section>
+
+      <section class="row" aria-labelledby="install">
+        <div>
+          <h2 id="install">Local setup</h2>
+          <p class="aside">Node.js 22.19 or later</p>
+        </div>
+        <div>
+          <p>Install the CLI, then capture a baseline for your URL.</p>
+          <pre
+            class="commands"
+            tabindex="0"
+            aria-label="Install and capture a baseline"
+          ><code>npm install --save-dev web-quality-gatekeeper@^5
+npx playwright install chromium
+npx wqg audit https://your-site.example --set-baseline --config node_modules/web-quality-gatekeeper/configs/default.json</code></pre>
+          <p>
+            Review and commit the images and manifest in <code>baselines/</code>. Run the comparison
+            and open <code>artifacts/report.html</code>.
+          </p>
+          <pre
+            class="commands"
+            tabindex="0"
+            aria-label="Compare with the reviewed baseline"
+          ><code>npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json</code></pre>
+        </div>
+      </section>
+
+      <section class="row" aria-labelledby="action">
+        <div>
+          <h2 id="action">GitHub Actions</h2>
+          <a
+            href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/examples/consumer-workflow.yml"
+            >Full workflow</a
+          >
+        </div>
+        <div>
+          <p>
+            Point the job at your deployment preview and use the same baselines you reviewed
+            locally.
+          </p>
+          <pre
+            tabindex="0"
+            aria-label="GitHub Actions steps"
+          ><code>- uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
   with:
     persist-credentials: false
 - id: wqg
   uses: Jahrome907/web-quality-gatekeeper@v5
   with:
-    url: https://your-site.example
-    baseline-dir: .github/web-quality/baselines
-
-- name: Upload audit artifacts
+    url: https://your-site.example</code></pre>
+          <details>
+            <summary>Upload the report</summary>
+            <p>
+              This step uploads completed audits, including failed gates. Keep uploads disabled for
+              private or authenticated pages unless you have reviewed the output.
+            </p>
+            <pre
+              tabindex="0"
+              aria-label="Upload completed audit files"
+            ><code>- uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
   if: always() &amp;&amp; steps.wqg.outputs.bundle-complete == 'true' &amp;&amp; (steps.wqg.outputs.sensitive-audit == 'false' || env.WQG_ALLOW_SENSITIVE_OUTPUTS == 'true')
-  uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
   with:
     name: wqg-artifacts
     path: ${{ steps.wqg.outputs.artifact-paths }}
     if-no-files-found: error</code></pre>
-      <p>
-        See the <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/examples/consumer-workflow.yml">complete consumer workflow</a>
-        for optional settings.
-      </p>
-      <div class="note">
-        <strong>Security:</strong> Authenticated and internal audits can contain sensitive page content.
-        Keep artifact uploads disabled unless the output is deliberately safe to share.
-      </div>
-      <p>
-        Visual comparison is enabled by default. Run <code>--set-baseline</code> to write the current screenshots,
-        review and commit those images, then run normally. A missing baseline fails; <code>--no-fail-on-visual</code>
-        only permits completed visual diffs. For an audit without visual comparison, set <code>toggles.visual</code>
-        to <code>false</code> in the configuration. The upload list contains only completed audit output;
-        it excludes unrelated files and the external baseline directory.
-      </p>
-      <p>
-        A navigated document returning HTTP 400 or higher fails the audit. Lighthouse also
-        rejects missing required measurements rather than substituting values. Console and runtime-error counts are
-        diagnostics, not standalone default gates.
-      </p>
-      <h2>Install the CLI</h2>
-      <p>The <a href="https://www.npmjs.com/package/web-quality-gatekeeper">npm package</a> is available for Node.js 22.19 or later.</p>
-      <pre tabindex="0" aria-label="npm CLI installation"><code>npm install --save-dev web-quality-gatekeeper@^5
-npx playwright install chromium
-npx wqg audit https://your-site.example --set-baseline --baseline-dir .github/web-quality/baselines
-# review the resulting baseline images, then commit them
-npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines</code></pre>
-      <h2>Reproduce the proof</h2>
-      <p>
-        Read the <a href="case-study/project-pages.html">project-site case study</a> for measured audits
-        of two real site revisions and a controlled regression that fails the accessibility gate.
-      </p>
-      <p>
-        Follow the <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/docs/case-study-run.md">fixture run guide</a>
-        or review the <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/docs/case-study/public-oss-repro.md">public comparison protocol</a>.
-      </p>
-      <p>
-        Version 5 uses pixelmatch exclusively; published 4.x releases are unchanged.
-        See the <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/docs/engineering/VISUAL_DIFF_BENCHMARK.md">migration notes and measurements</a> before upgrading a native configuration.
-      </p>
-    </main>
-    <footer>
-      <div class="container footer-inner">
-        <span>MIT licensed</span>
-        <div class="footer-links">
-          <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/SECURITY.md">Security</a>
-          <a href="https://github.com/Jahrome907/web-quality-gatekeeper/releases">Releases</a>
-          <a href="https://github.com/Jahrome907/web-quality-gatekeeper/issues">Issues</a>
+          </details>
         </div>
+      </section>
+
+      <section class="row" aria-labelledby="case-study">
+        <h2 id="case-study">Case study</h2>
+        <div>
+          <p>
+            Two revisions of this site passed. Removing an image’s alt text produced one
+            accessibility violation and exit code <code>1</code>.
+          </p>
+          <div class="resources">
+            <a href="case-study/project-pages.html">Read the case study</a>
+            <a
+              href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/docs/case-study-run.md"
+              >Run the fixture</a
+            >
+            <a
+              href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/docs/case-study/public-oss-repro.md"
+              >Reproduce a comparison</a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="shell">
+      <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/LICENSE"
+        >MIT license</a
+      >
+      <div class="resources">
+        <a href="https://www.npmjs.com/package/web-quality-gatekeeper">npm</a>
+        <a href="https://github.com/Jahrome907/web-quality-gatekeeper/releases">Releases</a>
+        <a href="https://github.com/Jahrome907/web-quality-gatekeeper/blob/main/SECURITY.md"
+          >Security</a
+        >
       </div>
     </footer>
   </body>

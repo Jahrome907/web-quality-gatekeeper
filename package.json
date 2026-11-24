@@ -70,6 +70,7 @@
     "audit": "tsx src/cli.ts audit",
     "audit:ci": "node scripts/ci/audit-ci.mjs",
     "case-study:fixture": "node scripts/case-study/run-fixture-case-study.mjs",
+    "docs:sample": "tsx scripts/case-study/render-sample.mjs",
     "case-study:roi": "node scripts/case-study/roi-from-summaries.mjs",
     "case-study:provenance": "node scripts/case-study/write-provenance-manifest.mjs"
   },

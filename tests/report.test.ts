@@ -187,36 +187,20 @@ function createSummaryV2(overrides?: Partial<SummaryV2>): SummaryV2 {
 }
 
 describe("buildHtmlReport", () => {
-  it("renders key sections", () => {
+  it("opens with a single verdict and omits an empty findings section", () => {
     const html = buildHtmlReport(summary);
-    expect(html).toContain("Web Quality Gatekeeper");
-    expect(html).toContain("Executive Summary");
-    expect(html).toContain("Category Scores");
-    expect(html).toContain("Lighthouse Performance Timings");
-    expect(html).toContain("Captured Playwright Screenshots");
-    expect(html).toContain("Lighthouse Opportunities");
-    expect(html).toContain("Console and JavaScript Errors");
-    expect(html).toContain("Resource Breakdown");
-    expect(html).toContain("Baseline, Current, and Diff Screenshots");
-    expect(html).toContain("Report sections");
-  });
-
-  it("renders simple/detailed view controls and expandable info panels", () => {
-    const html = buildHtmlReport(summary);
+    expect(html.match(/<h1[^>]*>Audit passed<\/h1>/g)).toHaveLength(1);
+    expect(html).toContain('<dl class="checks" aria-label="Check results">');
     expect(html).toContain('data-view-mode="simple"');
     expect(html).toContain('data-view-mode="detailed"');
-    expect(html).toContain("Simple view");
-    expect(html).toContain("Detailed view");
-    expect(html).toContain("<summary>More info</summary>");
-    expect(html).toContain('class="status-chip-row"');
-    expect(html).toContain('class="scores-layout"');
+    expect(html).not.toContain('id="action-plan"');
+    expect(html).not.toContain('href="#action-plan"');
   });
 
   it("keeps Simple view jump links aligned with visible report sections", () => {
     const html = buildHtmlReport(summary);
     const simpleTargets = [
       "overview",
-      "action-plan",
       "category-scores",
       "core-web-vitals",
       "playwright-captures",
@@ -330,7 +314,7 @@ describe("buildHtmlReport", () => {
     expect(externalHtml).toContain('src="https://cdn.example.com/home.png"');
   });
 
-  it("renders sticky jump links and score drilldown panels", () => {
+  it("links score controls to their breakdowns", () => {
     const html = buildHtmlReport(summary);
     expect(html).toContain('class="jump-nav-link" href="#overview"');
     expect(html).toContain('class="jump-nav-link" href="#resource-breakdown"');
@@ -338,8 +322,8 @@ describe("buildHtmlReport", () => {
     expect(html).toContain('id="gauge-detail-accessibility"');
     expect(html).toContain('id="gauge-detail-best-practices"');
     expect(html).toContain('id="gauge-detail-seo"');
-    expect(html).toContain('class="gauge-trigger" data-gauge-key="performance"');
-    expect(html).toContain('class="gauge-trigger" data-gauge-key="seo"');
+    expect(html).toContain('data-gauge-key="performance"');
+    expect(html).toContain('data-gauge-key="seo"');
     expect(html).toContain("const setGaugePanel = (key) =>");
   });
 
@@ -390,7 +374,7 @@ describe("buildHtmlReport", () => {
     expect(html).toContain("Total transfer size");
     expect(html).toContain("JS");
     expect(html).toContain("Image");
-    expect(html).toContain("resource-segment-tooltip");
+    expect(html).toContain('class="resource-stack" aria-hidden="true"');
     expect(html).toContain("resource-legend-item");
   });
 
@@ -482,48 +466,16 @@ describe("buildHtmlReport", () => {
       screenshots: []
     });
 
-    expect(html).toContain("Captured Playwright Screenshots");
+    expect(html).toContain("<h2>Screenshots</h2>");
     expect(html).toContain("No Playwright screenshots were captured.");
   });
 
-  it("renders stable high-signal layout fragments", () => {
+  it("keeps each image paired with its comparison label", () => {
     const html = buildHtmlReport(summary);
-
-    const headerMatch = html.match(/<div class="header">[\s\S]*?<\/button>\s*<\/div>/);
-    expect(headerMatch?.[0]).toContain("Web Quality Gatekeeper");
-    expect(headerMatch?.[0]).toContain("https://example.com");
-
-    const categorySection = html.match(/<h2>Category Scores<\/h2>[\s\S]*?<\/section>/);
-    expect(categorySection?.[0]).toContain("gauge-card");
-    expect(categorySection?.[0]).toContain("Performance score");
-
-    const visualsSection = html.match(
-      /<h2>Baseline, Current, and Diff Screenshots<\/h2>[\s\S]*?<\/section>/
-    );
-    expect(visualsSection?.[0]).toContain("figcaption>Baseline");
-    expect(visualsSection?.[0]).toContain("figcaption>Current");
-    expect(visualsSection?.[0]).toContain("figcaption>Diff");
-
-    const screenshotsSection = html.match(
-      /<h2>Captured Playwright Screenshots<\/h2>[\s\S]*?<\/section>/
-    );
-    expect(screenshotsSection?.[0]).toContain("screenshots/home.png");
-
-    expect(html).toContain(
-      'id="accessibility-summary" class="section card" data-view-section="simple"'
-    );
-  });
-
-  it("renders middle-axis radar scores on a separate line from the label text", () => {
-    const html = buildHtmlReport(summary);
-    const categorySection = html.match(/<h2>Category Scores<\/h2>[\s\S]*?<\/section>/);
-
-    expect(categorySection?.[0]).toMatch(
-      /<tspan x="[^"]+" class="radar-label-text">A11y<\/tspan>\s*<tspan x="[^"]+" dy="16" class="radar-score">94<\/tspan>/
-    );
-    expect(categorySection?.[0]).toMatch(
-      /<tspan x="[^"]+" class="radar-label-text">Best<\/tspan>\s*<tspan x="[^"]+" dy="16" class="radar-score">88<\/tspan>/
-    );
+    const section = html.match(/<h2>Visual comparisons<\/h2>[\s\S]*?<\/section>/)?.[0];
+    for (const label of ["Baseline", "Current", "Diff"]) {
+      expect(section).toContain(`<figcaption>${label}</figcaption>`);
+    }
   });
 
   it("renders aggregate coverage honestly and includes trend insights for root reports", () => {
@@ -685,7 +637,7 @@ describe("buildHtmlReport", () => {
 
     const html = buildHtmlReport(aggregateReport);
     expect(html).toContain("Aggregate report for 2 pages");
-    expect(html).toContain("<h2>Target Coverage</h2>");
+    expect(html).toContain("<h2>Audited pages</h2>");
     expect(html).toContain(
       '<li data-view-nav="simple"><a class="jump-nav-link" href="#target-coverage">'
     );
@@ -695,8 +647,9 @@ describe("buildHtmlReport", () => {
     expect(html).toContain("pricing");
     expect(html).toContain("https://example.com/");
     expect(html).toContain("https://example.com/pricing");
-    expect(html).toContain("Detailed metrics below represent the primary page landing");
-    expect(html).toContain("Trend Insights");
+    expect(html).toContain("Scores and diagnostics below are for");
+    expect(html).toContain('href="#action-plan"');
+    expect(html).toContain("<h3>Trends</h3>");
     expect(html).toContain("Performance budget failures increased");
 
     const singleTargetReport: AggregateHtmlReport = {
@@ -714,9 +667,9 @@ describe("buildHtmlReport", () => {
     const singleTargetHtml = buildHtmlReport(singleTargetReport);
 
     expect(singleTargetHtml).toContain("https://example.com/");
-    expect(singleTargetHtml).toContain("Trend Insights");
+    expect(singleTargetHtml).toContain("<h3>Trends</h3>");
     expect(singleTargetHtml).toContain("Performance budget failures increased");
     expect(singleTargetHtml).not.toContain("Aggregate report for 1 pages");
-    expect(singleTargetHtml).not.toContain("<h2>Target Coverage</h2>");
+    expect(singleTargetHtml).not.toContain("<h2>Audited pages</h2>");
   });
 });

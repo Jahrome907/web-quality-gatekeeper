@@ -130,47 +130,31 @@ describe("HTML report template", () => {
     const html = buildHtmlReport(createSummary());
 
     expect(html).toContain("Web Quality Gatekeeper");
-    expect(html).toContain("<h2>Executive Summary</h2>");
-    expect(html).toContain("<h2>Category Scores</h2>");
-    expect(html).toContain("<h2>Lighthouse Performance Timings</h2>");
-    expect(html).toContain("<h2>Captured Playwright Screenshots</h2>");
-    expect(html).toContain("<h2>Accessibility</h2>");
-    expect(html).toContain("<h2>Accessibility Violations</h2>");
-    expect(html).toContain("<h2>Lighthouse Opportunities</h2>");
-    expect(html).toContain("<h2>Baseline, Current, and Diff Screenshots</h2>");
-    expect(html).toContain("<h2>Console and JavaScript Errors</h2>");
-    expect(html).toContain("<h2>Resource Breakdown</h2>");
+    expect(html).toContain('<h1 class="verdict">Audit passed</h1>');
+    const headings = [
+      "Lighthouse scores",
+      "Lab timings",
+      "Screenshots",
+      "Accessibility",
+      "Accessibility violations",
+      "Lighthouse opportunities",
+      "Visual comparisons",
+      "Runtime errors",
+      "Network resources"
+    ];
+    for (const heading of headings) expect(html).toContain(`<h2>${heading}</h2>`);
     expect(html).toContain("Total violations</th><td>2</td>");
-    expect(html).toContain("Simple view");
-    expect(html).toContain("Detailed view");
-    expect(html).toContain("<summary>More info</summary>");
-    expect(html).toContain('class="jump-nav-link" href="#overview"');
-    expect(html).toContain('id="gauge-detail-performance"');
-    expect(html).toContain('class="status-chip-row"');
-    expect(html).toContain('class="radar-chart"');
-    expect(html).toContain('class="scores-layout"');
   });
 
-  it("renders gauge SVGs and visual image blocks", () => {
+  it("shows measurable scores with accessible breakdown controls and visual evidence", () => {
     const html = buildHtmlReport(createSummary());
-
-    expect((html.match(/class="gauge-card card"/g) ?? []).length).toBe(4);
-    expect((html.match(/<svg viewBox="0 0 120 120"/g) ?? []).length).toBe(4);
-    expect(html).toContain('aria-label="Performance score 92 out of 100"');
-    expect(html).toContain('src="../baselines/home.png"');
-    expect(html).toContain('src="screenshots/home.png"');
-    expect(html).toContain('src="diffs/home.png"');
-  });
-
-  it("uses contrast-safe tone colors for report status badges", () => {
-    const html = buildHtmlReport(createSummary());
-
-    expect(html).toContain("--good: #0c5a2c;");
-    expect(html).toContain("--warn: #6f3f00;");
-    expect(html).toContain("color-mix(in srgb, var(--good) 12%, transparent)");
-    expect(html).toContain("color-mix(in srgb, var(--warn) 16%, transparent)");
-    expect(html).toContain("color-mix(in srgb, var(--good) 10%, transparent)");
-    expect(html).toContain("color-mix(in srgb, var(--warn) 12%, transparent)");
+    expect(html.match(/<button[^>]+data-gauge-key=/g)).toHaveLength(4);
+    expect(html).toContain('<strong class="grade">92</strong>');
+    expect(html).toContain("out of 100. Show breakdown.");
+    expect(html).toContain('aria-controls="gauge-detail-performance"');
+    for (const file of ["../baselines/home.png", "screenshots/home.png", "diffs/home.png"]) {
+      expect(html).toContain(`src="${file}"`);
+    }
   });
 
   it("escapes URL and path content in HTML", () => {
@@ -181,7 +165,7 @@ describe("HTML report template", () => {
           results: [
             {
               name: "xss-view",
-              currentPath: 'screenshots/home.png?x=<img src=x onerror=1>',
+              currentPath: "screenshots/home.png?x=<img src=x onerror=1>",
               baselinePath: "../baselines/home.png",
               diffPath: null,
               mismatchRatio: null,
@@ -246,9 +230,13 @@ describe("HTML report template", () => {
     expect(html).toContain("No opportunities captured.");
     expect(html).toContain("Visual diff step skipped or no results captured.");
     expect(html).toContain("No Playwright screenshots were captured.");
-    expect(html).toContain("No console or runtime error diagnostics were provided in summary data.");
+    expect(html).toContain(
+      "No console or runtime error diagnostics were provided in summary data."
+    );
     expect(html).toContain("Resource-level transfer data was not provided in summary data.");
     expect(html).toContain('class="pill skipped"');
+    expect(html).toContain("Score unavailable. Show breakdown.");
+    expect(html).toContain('<td class="unknown">Unavailable</td>');
   });
 
   it("renders diagnostic and resource extraction data", () => {
@@ -302,9 +290,9 @@ describe("HTML report template", () => {
     const html = buildHtmlReport(createSummary());
     expect(html).toContain("Web Quality Gatekeeper");
     expect(html).toContain("https://example.com");
-    expect(html).toContain("Simple view");
-    expect(html).toContain("Detailed view");
-    expect(html).toContain("Toggle dark mode");
+    expect(html).toContain(">Summary</button>");
+    expect(html).toContain(">Diagnostics</button>");
+    expect(html).toContain(">Dark mode</button>");
     expect(html).toContain("Copy summary");
     expect(html).toContain('id="shortcuts-overlay"');
     expect(html).toContain("Keyboard Shortcuts");

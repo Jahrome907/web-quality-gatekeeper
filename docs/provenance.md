@@ -1,6 +1,6 @@
 # Provenance
 
-Public proof should trace back to repository-owned fixtures, configuration, and commands. The checked-in proof bundle under `docs/proof/` contains the sample report, summary, Lighthouse payload, action plan, PR Risk Ledger, config, and required screenshot evidence linked from the project site.
+The fixture measurements, screenshots, and configuration in `docs/proof/` were recorded with version 3.2.4. The public HTML sample renders that summary with the current report template. Run `npm run docs:sample` to rebuild the HTML and its preview image.
 
 ## Reproduce the fixture bundle
 

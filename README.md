@@ -19,11 +19,13 @@ npx wqg audit https://your-site.example --set-baseline --baseline-dir .github/we
 npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines
 ```
 
-The first audit writes the current screenshots to the baseline directory. A normal visual-enabled audit fails without a baseline; do not commit ordinary `artifacts/` output.
+Open `artifacts/report.html` for the results. The first run writes the screenshots and integrity manifest to the baseline directory. Review and commit those files before enabling visual comparison in CI.
+
+With npm release 5.0.2, add `--config node_modules/web-quality-gatekeeper/configs/default.json` to both audit commands if your project has no `configs/default.json`.
 
 [![Web Quality Gatekeeper report showing audit status and category scores](docs/assets/report-screenshot.png)](https://jahrome907.github.io/web-quality-gatekeeper/proof/fixture-report.html)
 
-The screenshot links to a committed fixture report from version 3.2.4. Its supporting JSON, configuration, and reproduction steps are included in this repository.
+The sample uses the current report layout with measurements recorded by version 3.2.4. The original summary, configuration, and screenshots are included in the repository.
 
 The [project-site case study](https://jahrome907.github.io/web-quality-gatekeeper/case-study/project-pages.html) compares two actual site revisions and demonstrates a missing-alt regression producing a failed audit, an actionable report, and exit code 1. It includes the complete evidence bundle and reproduction script.
 
@@ -104,7 +106,9 @@ The positional URL is optional when the config supplies `urls`. Common audit opt
 - `--allow-internal-targets`
 - `--no-fail-on-a11y`, `--no-fail-on-perf`, and `--no-fail-on-visual` for completed category results
 
-Built-in policies are `marketing`, `docs`, `ecommerce`, and `saas`. Screenshot paths must be `@target` or start with a single `/`; protocol-relative paths such as `//example.com/path` are rejected.
+Without `--config`, the CLI uses your workspace's `configs/default.json` if present, then falls back to the packaged defaults. A policy overrides packaged defaults, and your config overrides the policy. Built-in policies are `marketing`, `docs`, `ecommerce`, and `saas`. Customize their screenshot routes to match your site.
+
+The default screenshot follows the audited URL (`@target`). If you previously audited a subpage against a homepage baseline, set the screenshot path to `/` to keep that comparison, or review a new subpage baseline. Other screenshot paths must start with a single `/`.
 
 Use one output directory per sequential audit stream. Completed runs replace only
 previously recorded generated files; unrelated files and trend history are preserved.

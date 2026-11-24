@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Use packaged defaults in projects without a local config and apply the selected policy before project overrides.
+- Report overlapping output and baseline or history paths in `wqg doctor`.
+- Update transitive glob and minimatch dependencies to patched versions.
+
+### Changed
+
+- The default screenshot follows the audited URL. Set its path to `/` to keep comparing the homepage.
+- HTML reports now show the verdict, check results, and Lighthouse scores together. Open Diagnostics for individual errors, opportunities, and image comparisons.
+
 ## [5.0.2] - 2026-10-29
 
 ### Fixed
