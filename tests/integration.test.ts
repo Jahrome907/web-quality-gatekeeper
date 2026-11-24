@@ -942,7 +942,7 @@ describe("CLI integration", () => {
 
         const html = await readFile(reportPath, "utf8");
         expect(html).toContain("Aggregate report for 2 pages");
-        expect(html).toContain("Target Coverage");
+        expect(html).toContain('data-target-coverage-table="true"');
         expect(html).toContain("landing");
         expect(html).toContain("pricing");
         expect(html).toContain(`${baseUrl}/`);
