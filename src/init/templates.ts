@@ -54,8 +54,7 @@ export function buildConsumerWorkflow(options: ConsumerTemplateOptions = {}): st
     ? yamlSingleQuote(options.url)
     : "${{ vars.WQG_URL || 'https://your-site.example' }}";
 
-  return `# Requires the published v5 Action before use.
-name: Web Quality Gate
+  return `name: Web Quality Gate
 
 on:
   pull_request:
@@ -97,9 +96,10 @@ export function buildConsumerReadme(
   options: ConsumerTemplateOptions = {}
 ): string {
   const guidance = PROFILE_GUIDANCE[profile];
+  const auditTarget = options.url ? "" : " https://your-site.example";
   const targetLine = options.url
     ? `The scaffold is pinned to \`${options.url}\`. Update \`.github/web-quality/config.json\` when the audited URL changes.`
-    : "Set the repository variable `WQG_URL` to the public URL you want CI to audit, or replace the workflow placeholder with a fixed URL.";
+    : "Replace `https://your-site.example` below with your deployed URL. Set the repository variable `WQG_URL` to that URL for CI.";
   return `# Web Quality Gate
 
 This directory contains the Web Quality Gatekeeper consumer configuration for this repository.
@@ -117,7 +117,7 @@ This directory contains the Web Quality Gatekeeper consumer configuration for th
 
 ${targetLine}
 
-The generated workflow targets v5 and requires its publication before use. It uploads only the files listed by
+The workflow uploads the files listed by
 \`artifact-paths\` when \`bundle-complete=true\` and \`sensitive-audit=false\`.
 Incomplete audits never publish artifacts, even with a sensitivity override.
 Query or fragment data in audit URLs or browser requests marks the run sensitive.
@@ -126,13 +126,13 @@ Baseline images remain in the repository and are not included in this download. 
 \`WQG_ALLOW_SENSITIVE_OUTPUTS=true\` only when publishing sensitive outputs is
 intentional.
 
-Before the first CI run, install the CLI and explicitly create visual baselines
-from the intended page state:
+Before the first CI run, check that the profile's screenshot paths exist on your site.
+Override \`screenshots\` in the config to use your own routes. Then capture the baseline.
 
 \`\`\`bash
 npm install --save-dev web-quality-gatekeeper@^5
 npx playwright install chromium
-npx wqg audit --config .github/web-quality/config.json --baseline-dir .github/web-quality/baselines --set-baseline
+npx wqg audit${auditTarget} --config .github/web-quality/config.json --baseline-dir .github/web-quality/baselines --set-baseline
 \`\`\`
 
 Review and commit the PNGs and integrity manifest under

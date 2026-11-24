@@ -2,6 +2,7 @@ import path from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { loadConfig } from "./config/loadConfig.js";
+import { resolveConfigPath } from "./config/defaultConfig.js";
 import { assertSupportedVisualDiffEnvironment } from "./config/visualDiffMigration.js";
 import { captureScreenshots, resolveUrl, runPlaywrightLifecycle } from "./runner/playwright.js";
 import { runAxeScan } from "./runner/axe.js";
@@ -84,7 +85,7 @@ export type {
 } from "./audit/orchestration.js";
 
 export interface AuditOptions {
-  config: string;
+  config?: string;
   policy?: string | null;
   out: string;
   baselineDir: string;
@@ -459,7 +460,7 @@ export async function runAudit(
   options: AuditOptions
 ): Promise<{ exitCode: number; summary: Summary; summaryV2: AuditSummaryV2 }> {
   assertSupportedVisualDiffEnvironment();
-  const configPath = path.resolve(process.cwd(), options.config);
+  const configPath = resolveConfigPath(options.config);
   const outDir = path.resolve(process.cwd(), options.out);
   const baselineDir = path.resolve(process.cwd(), options.baselineDir);
 

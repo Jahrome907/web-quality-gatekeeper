@@ -81,7 +81,7 @@ async function runPackSmoke() {
   const packageRoot = path.join(consumerDir, "node_modules", "web-quality-gatekeeper");
   const outDir = path.join(consumerDir, "artifacts");
   const baselineDir = path.join(consumerDir, "baselines");
-  const configPath = path.join(consumerDir, "consumer-config.json");
+  const configPath = path.join(consumerDir, "configs", "default.json");
   const typeSmokePath = path.join(consumerDir, "type-smoke.ts");
   const distDir = path.join(ROOT, "dist");
   const hadDistBeforePack = existsSync(distDir);
@@ -150,6 +150,10 @@ async function runPackSmoke() {
       throw new Error("Expected packaged root export to expose public API types and ESM entry.");
     }
 
+    await runChecked(installedWqgBin, ["doctor", "--policy", "docs"], { cwd: consumerDir });
+    await expectCommandExit(installedWqgBin, ["doctor", "--config", "configs/default.json"], 1, {
+      cwd: consumerDir
+    });
     await runChecked(installedWqgBin, ["init", "--profile", "docs"], {
       cwd: consumerDir
     });
@@ -280,6 +284,7 @@ async function runPackSmoke() {
       }
     }
 
+    await mkdir(path.dirname(configPath), { recursive: true });
     await writeFile(
       configPath,
       JSON.stringify(
@@ -335,8 +340,6 @@ async function runPackSmoke() {
       [
         "audit",
         fixture.url,
-        "--config",
-        configPath,
         "--out",
         outDir,
         "--baseline-dir",

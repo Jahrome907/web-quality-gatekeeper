@@ -1,5 +1,5 @@
 import path from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -90,6 +90,30 @@ describe("doctor diagnostics", () => {
     expect(result.checks.find((check) => check.id === "browser")).toMatchObject({
       status: "fail"
     });
+  });
+
+  it("flags baseline and history paths that overlap generated output", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "wqg-doctor-paths-"));
+    try {
+      const config = path.join(dir, "config.json");
+      await writeFile(
+        config,
+        JSON.stringify({ trends: { enabled: true, historyDir: "screenshots" } })
+      );
+      const result = await runDoctor({
+        config,
+        out: "artifacts",
+        baselineDir: "artifacts/baselines"
+      });
+      expect(result.checks).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "baseline", status: "fail" }),
+          expect.objectContaining({ id: "trend-history", status: "fail" })
+        ])
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("passes when standard system Chrome is available without CHROME_PATH or Playwright Chromium", async () => {

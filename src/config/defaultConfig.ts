@@ -1,58 +1,15 @@
-import { DEFAULT_VISUAL_DIFF_ENGINE, type Config } from "./schema.js";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
 
-export const defaultConfig: Config = {
-  timeouts: {
-    navigationMs: 30000,
-    actionMs: 10000,
-    waitAfterLoadMs: 1000
-  },
-  playwright: {
-    viewport: {
-      width: 1280,
-      height: 720
-    },
-    userAgent: "wqg/5.0.2",
-    locale: "en-US",
-    colorScheme: "light"
-  },
-  screenshots: [
-    {
-      name: "home",
-      path: "/",
-      fullPage: true
-    }
-  ],
-  screenshotGallery: {
-    enabled: false,
-    maxScreenshotsPerPath: 12
-  },
-  lighthouse: {
-    budgets: {
-      performance: 0.8,
-      lcpMs: 2500,
-      cls: 0.1,
-      tbtMs: 200
-    },
-    formFactor: "desktop"
-  },
-  visual: {
-    threshold: 0.01,
-    engine: DEFAULT_VISUAL_DIFF_ENGINE
-  },
-  toggles: {
-    a11y: true,
-    perf: true,
-    visual: true
-  },
-  trends: {
-    enabled: false,
-    historyDir: ".wqg-history",
-    maxSnapshots: 90,
-    dashboard: {
-      window: 30
-    }
-  },
-  insights: {
-    enabled: true
+const require = createRequire(import.meta.url);
+export const packagedDefaultConfigPath =
+  require.resolve("web-quality-gatekeeper/configs/default.json");
+
+export function resolveConfigPath(explicitPath?: string): string {
+  if (explicitPath !== undefined) {
+    return path.resolve(explicitPath);
   }
-};
+  const workspaceDefault = path.resolve("configs/default.json");
+  return existsSync(workspaceDefault) ? workspaceDefault : packagedDefaultConfigPath;
+}

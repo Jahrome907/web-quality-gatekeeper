@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { defaultConfig } from "../src/config/defaultConfig.js";
+import defaultConfig from "../configs/default.json" with { type: "json" };
 
 const execFileAsync = promisify(execFile);
 

@@ -24,6 +24,7 @@ async function runReleaseDryRun() {
       env: actionSmokeEnv()
     }
   ]) {
+    console.log(`Running ${command.binary} ${command.args.join(" ")}`);
     await runChecked(command.binary, command.args, {
       env: command.env,
       timeout: command.timeout

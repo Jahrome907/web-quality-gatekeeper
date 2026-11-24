@@ -59,7 +59,7 @@ The [v4 example](https://github.com/Jahrome907/web-quality-gatekeeper/blob/v4.0.
 
 Version 4 intentionally changes missing-baseline and legacy output-directory handling. Follow the [v4 migration guide](../migrations/v4.md). Report schema versions and URIs are unchanged; these CLI transitions do not introduce a new JSON schema major.
 
-Version 5 retains these Action outputs and report schemas. It removes native visual-diff configuration; see the [v5 migration guide](../migrations/v5.md). The [current example](../../examples/consumer-workflow.yml) targets v5 and requires its publication before use.
+Version 5 retains these Action outputs and report schemas. The [current example](../../examples/consumer-workflow.yml) uses the published v5 Action. See the [v5 migration guide](../migrations/v5.md) for the native visual-diff configuration change.
 
 ## Change rules
 
