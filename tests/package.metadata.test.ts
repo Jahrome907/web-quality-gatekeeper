@@ -62,7 +62,14 @@ describe("package metadata", () => {
   it("ships only the runtime assets required by installed-package consumers", () => {
     const pkg = readPackageJson();
 
-    expect(pkg.files).toEqual(["dist", "schemas", "configs", "README.md", "LICENSE"]);
+    expect(pkg.files).toEqual([
+      "dist",
+      "schemas",
+      "configs",
+      "docs/assets/gatekeeper.svg",
+      "README.md",
+      "LICENSE"
+    ]);
     expect(pkg.exports?.["./cli"]).toBe("./dist/cli.js");
     expect(pkg.exports?.["./configs/*"]).toBe("./configs/*");
     expect(pkg.exports?.["./schemas/*"]).toBe("./schemas/*");

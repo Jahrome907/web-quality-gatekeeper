@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Web Quality Gatekeeper Report</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%20role%3D%22img%22%20aria-labelledby%3D%22name%22%3E%0A%20%20%3Ctitle%20id%3D%22name%22%3EWeb%20Quality%20Gatekeeper%3C%2Ftitle%3E%0A%20%20%3Cstyle%3E%0A%20%20%20%20%3Aroot%20%7B%20color%3A%20%2317181a%3B%20%7D%0A%20%20%20%20%40media%20(prefers-color-scheme%3A%20dark)%20%7B%20%3Aroot%20%7B%20color%3A%20%23fff%3B%20%7D%20%7D%0A%20%20%3C%2Fstyle%3E%0A%20%20%3Cpath%20fill%3D%22currentColor%22%20d%3D%22M13%202.5h14v5H13a6%206%200%200%200-6%206v5a6%206%200%200%200%206%206h10.5v-5H29V30H13A11%2011%200%200%201%202%2019v-5.5a11%2011%200%200%201%2011-11Z%20M12.5%2016.2%2026%209l2.5%204.5L15%2020.7Z%22%2F%3E%0A%3C%2Fsvg%3E" />
   <meta name="application-name" content="Web Quality Gatekeeper" />
   <style>
 :root {
@@ -57,6 +58,11 @@ figure {
 }
 body {
   overflow-wrap: anywhere;
+}
+body,
+.report-layout {
+  background: var(--paper);
+  color: var(--ink);
 }
 a {
   color: var(--link);
@@ -145,23 +151,16 @@ button {
   color: inherit;
 }
 .gate-mark {
-  width: 19px;
-  height: 19px;
-  border: 1.65px solid currentColor;
-  border-radius: 5px;
-  position: relative;
+  display: block;
   flex: none;
 }
-.gate-mark::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 4px;
-  width: 9px;
-  height: 6px;
-  border-left: 1.8px solid;
-  border-bottom: 1.8px solid;
-  transform: rotate(-45deg);
+@media screen and (forced-colors: none) {
+  .report-bar .gate-mark {
+    color-scheme: dark;
+  }
+  .report-bar[data-scrolled] .gate-mark {
+    color-scheme: light;
+  }
 }
 .report-actions {
   gap: 8px;
@@ -800,7 +799,10 @@ tbody tr:hover {
 <body>
   <a class="skip" href="#overview">Skip to results</a>
   <header class="report-bar">
-    <a class="brand" href="#overview"><i class="gate-mark" aria-hidden="true"></i>Web Quality Gatekeeper</a>
+    <a class="brand" href="#overview">
+      <img class="gate-mark" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%20role%3D%22img%22%20aria-labelledby%3D%22name%22%3E%0A%20%20%3Ctitle%20id%3D%22name%22%3EWeb%20Quality%20Gatekeeper%3C%2Ftitle%3E%0A%20%20%3Cstyle%3E%0A%20%20%20%20%3Aroot%20%7B%20color%3A%20%2317181a%3B%20%7D%0A%20%20%20%20%40media%20(prefers-color-scheme%3A%20dark)%20%7B%20%3Aroot%20%7B%20color%3A%20%23fff%3B%20%7D%20%7D%0A%20%20%3C%2Fstyle%3E%0A%20%20%3Cpath%20fill%3D%22currentColor%22%20d%3D%22M13%202.5h14v5H13a6%206%200%200%200-6%206v5a6%206%200%200%200%206%206h10.5v-5H29V30H13A11%2011%200%200%201%202%2019v-5.5a11%2011%200%200%201%2011-11Z%20M12.5%2016.2%2026%209l2.5%204.5L15%2020.7Z%22%2F%3E%0A%3C%2Fsvg%3E" alt="" width="24" height="24" />
+      Web Quality Gatekeeper
+    </a>
     <div class="report-actions">
       <button id="mobile-sections" type="button" aria-expanded="false" aria-controls="report-sections">Sections</button>
       <details class="menu"><summary>Tools</summary><div class="menu-panel">

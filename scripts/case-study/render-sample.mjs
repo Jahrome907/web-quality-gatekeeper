@@ -3,6 +3,7 @@ import { env } from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
+import { gatekeeperLogo } from "../../src/report/templates/brand.ts";
 import { comparisonScript } from "../../src/report/templates/imageComparison.ts";
 import { chromium } from "playwright";
 import { buildHtmlReport } from "../../src/report/html.ts";
@@ -19,6 +20,7 @@ const html = buildHtmlReport({
 await writeFile(report, `${html.replace(/[ \t]+$/gm, "")}\n`);
 
 await writeFile(new URL("assets/compare.js", docs), comparisonScript.trim() + "\n");
+await writeFile(new URL("assets/gatekeeper.svg", docs), gatekeeperLogo + "\n");
 
 const browser = await chromium.launch({
   executablePath: resolveBrowserExecutablePath(env.CHROME_PATH)

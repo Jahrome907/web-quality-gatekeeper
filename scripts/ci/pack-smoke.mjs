@@ -28,6 +28,7 @@ function assertTarballEntries(tarballEntries) {
     "package/dist/index.d.ts",
     "package/dist/index.js",
     "package/dist/index.js.map",
+    "package/docs/assets/gatekeeper.svg",
     "package/package.json",
     "package/schemas/pr-risk-ledger.v1.json",
     "package/schemas/summary.v1.json",

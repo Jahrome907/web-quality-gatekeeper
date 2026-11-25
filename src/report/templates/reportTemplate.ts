@@ -1,3 +1,4 @@
+import { gatekeeperLogoUrl } from "./brand.js";
 import { comparisonScript } from "./imageComparison.js";
 import { reportStyles } from "./reportStyles.js";
 import type { Summary, SummaryV2 } from "../summary.js";
@@ -1062,13 +1063,17 @@ export function renderReportTemplate(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Web Quality Gatekeeper Report</title>
+  <link rel="icon" type="image/svg+xml" href="${gatekeeperLogoUrl}" />
   <meta name="application-name" content="Web Quality Gatekeeper" />
   <style>${reportStyles}</style>
 </head>
 <body>
   <a class="skip" href="#overview">Skip to results</a>
   <header class="report-bar">
-    <a class="brand" href="#overview"><i class="gate-mark" aria-hidden="true"></i>Web Quality Gatekeeper</a>
+    <a class="brand" href="#overview">
+      <img class="gate-mark" src="${gatekeeperLogoUrl}" alt="" width="24" height="24" />
+      Web Quality Gatekeeper
+    </a>
     <div class="report-actions">
       <button id="mobile-sections" type="button" aria-expanded="false" aria-controls="report-sections">Sections</button>
       <details class="menu"><summary>Tools</summary><div class="menu-panel">

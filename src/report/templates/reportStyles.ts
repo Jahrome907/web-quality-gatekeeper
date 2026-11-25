@@ -51,6 +51,11 @@ figure {
 body {
   overflow-wrap: anywhere;
 }
+body,
+.report-layout {
+  background: var(--paper);
+  color: var(--ink);
+}
 a {
   color: var(--link);
   text-underline-offset: 0.19em;
@@ -138,23 +143,16 @@ button {
   color: inherit;
 }
 .gate-mark {
-  width: 19px;
-  height: 19px;
-  border: 1.65px solid currentColor;
-  border-radius: 5px;
-  position: relative;
+  display: block;
   flex: none;
 }
-.gate-mark::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 4px;
-  width: 9px;
-  height: 6px;
-  border-left: 1.8px solid;
-  border-bottom: 1.8px solid;
-  transform: rotate(-45deg);
+@media screen and (forced-colors: none) {
+  .report-bar .gate-mark {
+    color-scheme: dark;
+  }
+  .report-bar[data-scrolled] .gate-mark {
+    color-scheme: light;
+  }
 }
 .report-actions {
   gap: 8px;

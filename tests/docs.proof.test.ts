@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { gatekeeperLogo } from "../src/report/templates/brand.js";
 import { comparisonScript } from "../src/report/templates/imageComparison.js";
 
 function readRepoFile(relativePath: string): string {
@@ -45,6 +46,7 @@ describe("documentation proof", () => {
       ).toBe(true);
     });
     expect(readRepoFile("docs/assets/compare.js").trim()).toBe(comparisonScript.trim());
+    expect(readRepoFile("docs/assets/gatekeeper.svg").trim()).toBe(gatekeeperLogo);
   });
 
   it("keeps the report preview dimensions aligned with the committed PNG", () => {
