@@ -1,22 +1,49 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { defaultConfig } from "../src/config/defaultConfig.js";
 import { loadConfig } from "../src/config/loadConfig.js";
-import { ConfigSchema } from "../src/config/schema.js";
 
 describe("loadConfig", () => {
-  it("keeps internal defaults aligned with the shipped default config", () => {
-    const shippedDefault = JSON.parse(
-      readFileSync(path.join(process.cwd(), "configs", "default.json"), "utf8")
-    ) as unknown;
-
-    expect(defaultConfig).toEqual(ConfigSchema.parse(shippedDefault));
-    const { version } = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
-    expect(defaultConfig.playwright.userAgent).toBe(`wqg/${version}`);
+  it("keeps the selected policy when the package is linked into a project", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "wqg-config-link-"));
+    try {
+      const link = path.join(root, "configs");
+      await symlink(
+        path.resolve("configs"),
+        link,
+        process.platform === "win32" ? "junction" : "dir"
+      );
+      const options = { policy: "docs" };
+      expect(await loadConfig(path.join(link, "default.json"), options)).toEqual(
+        await loadConfig("configs/default.json", options)
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
+
+  it("uses the package version and audited URL in the default config", async () => {
+    const config = await loadConfig("configs/default.json");
+    const { version } = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
+    expect(config.playwright.userAgent).toBe(`wqg/${version}`);
+    expect(config.screenshots[0]?.path).toBe("@target");
+  });
+
+  it.each(["configs/default.json", "configs/docs-preview.ci.json"])(
+    "applies a selected policy over packaged defaults in %s",
+    async (configPath) => {
+      const config = await loadConfig(configPath, { policy: "docs" });
+      expect(config.screenshots.map((shot) => shot.path)).toEqual([
+        "/docs",
+        "/docs/getting-started",
+        "/docs/api"
+      ]);
+      expect(config.lighthouse.budgets.lcpMs).toBe(2600);
+      expect(config.trends?.enabled).toBe(true);
+    }
+  );
 
   it("loads a valid config file", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "wqg-cfg-"));

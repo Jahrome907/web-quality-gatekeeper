@@ -25,7 +25,7 @@ describe("consumer init scaffold", () => {
       ).resolves.toContain('"policy:marketing"');
       await expect(
         readFile(path.join(cwd, ".github/workflows/web-quality.yml"), "utf8")
-      ).resolves.toContain("Jahrome907/web-quality-gatekeeper@v5");
+      ).resolves.toContain("Jahrome907/web-quality-gatekeeper@v6");
       await expect(
         readFile(path.join(cwd, ".github/workflows/web-quality.yml"), "utf8")
       ).resolves.toContain("actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10");
@@ -38,12 +38,9 @@ describe("consumer init scaffold", () => {
       await expect(
         readFile(path.join(cwd, ".github/workflows/web-quality.yml"), "utf8")
       ).resolves.toContain("# v7.0.2");
-      await expect(
-        readFile(path.join(cwd, ".github/web-quality/README.md"), "utf8")
-      ).resolves.toContain("Profile: `marketing`");
-      await expect(
-        readFile(path.join(cwd, ".github/web-quality/README.md"), "utf8")
-      ).resolves.toContain("Audit the homepage plus primary conversion pages");
+      const readme = await readFile(path.join(cwd, ".github/web-quality/README.md"), "utf8");
+      expect(readme).toContain("Profile: `marketing`");
+      expect(readme).toContain("npx wqg audit https://your-site.example --config");
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -101,8 +98,9 @@ describe("consumer init scaffold", () => {
       expect(workflow).toContain("path: ${{ steps.wqg.outputs.artifact-paths }}");
       expect(workflow).not.toContain("path: artifacts/");
       expect(readme).toContain("The scaffold is pinned to `https://app.example.com/?a=1&b=2`");
-      expect(readme).toContain("web-quality-gatekeeper@^5");
+      expect(readme).toContain("web-quality-gatekeeper@^6");
       expect(readme).toContain("--set-baseline");
+      expect(readme).toContain("npx wqg audit --config");
       expect(readme).toContain("CI does not silently create them.");
       expect(readme).not.toContain("wqg audit 'https://app.example.com/?a=1&b=2'");
     } finally {

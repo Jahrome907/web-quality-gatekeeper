@@ -67,8 +67,9 @@ program
 
 program
   .command("audit")
+  .description("Audit a site and write an HTML report and CI artifacts")
   .argument("[url]", "URL to audit when config.urls is not set")
-  .option("--config <path>", "Config file path", "configs/default.json")
+  .option("--config <path>", "Config file (defaults to workspace or packaged configs/default.json)")
   .option("--out <dir>", "Output directory", "artifacts")
   .option("--baseline-dir <dir>", "Baseline directory", "baselines")
   .option(
@@ -171,7 +172,7 @@ program
 program
   .command("doctor")
   .description("Check local Web Quality Gatekeeper prerequisites and paths")
-  .option("--config <path>", "Config file path", "configs/default.json")
+  .option("--config <path>", "Config file (defaults to workspace or packaged configs/default.json)")
   .option("--policy <nameOrPath>", "Built-in policy name or policy JSON path")
   .option("--out <dir>", "Output directory", "artifacts")
   .option("--baseline-dir <dir>", "Baseline directory", "baselines")

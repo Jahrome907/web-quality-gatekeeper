@@ -28,6 +28,7 @@ function assertTarballEntries(tarballEntries) {
     "package/dist/index.d.ts",
     "package/dist/index.js",
     "package/dist/index.js.map",
+    "package/docs/assets/gatekeeper.svg",
     "package/package.json",
     "package/schemas/pr-risk-ledger.v1.json",
     "package/schemas/summary.v1.json",
@@ -81,7 +82,7 @@ async function runPackSmoke() {
   const packageRoot = path.join(consumerDir, "node_modules", "web-quality-gatekeeper");
   const outDir = path.join(consumerDir, "artifacts");
   const baselineDir = path.join(consumerDir, "baselines");
-  const configPath = path.join(consumerDir, "consumer-config.json");
+  const configPath = path.join(consumerDir, "configs", "default.json");
   const typeSmokePath = path.join(consumerDir, "type-smoke.ts");
   const distDir = path.join(ROOT, "dist");
   const hadDistBeforePack = existsSync(distDir);
@@ -150,6 +151,10 @@ async function runPackSmoke() {
       throw new Error("Expected packaged root export to expose public API types and ESM entry.");
     }
 
+    await runChecked(installedWqgBin, ["doctor", "--policy", "docs"], { cwd: consumerDir });
+    await expectCommandExit(installedWqgBin, ["doctor", "--config", "configs/default.json"], 1, {
+      cwd: consumerDir
+    });
     await runChecked(installedWqgBin, ["init", "--profile", "docs"], {
       cwd: consumerDir
     });
@@ -179,7 +184,7 @@ async function runPackSmoke() {
       "WQG_SENSITIVE_AUDIT",
       "WQG_ALLOW_SENSITIVE_OUTPUTS",
       "id: wqg",
-      "Jahrome907/web-quality-gatekeeper@v5",
+      "Jahrome907/web-quality-gatekeeper@v6",
       "path: ${{ steps.wqg.outputs.artifact-paths }}",
       "steps.wqg.outputs.bundle-complete == 'true'",
       "steps.wqg.outputs.sensitive-audit == 'false'"
@@ -280,6 +285,7 @@ async function runPackSmoke() {
       }
     }
 
+    await mkdir(path.dirname(configPath), { recursive: true });
     await writeFile(
       configPath,
       JSON.stringify(
@@ -335,8 +341,6 @@ async function runPackSmoke() {
       [
         "audit",
         fixture.url,
-        "--config",
-        configPath,
         "--out",
         outDir,
         "--baseline-dir",

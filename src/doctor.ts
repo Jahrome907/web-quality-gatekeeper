@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
 import { loadConfig } from "./config/loadConfig.js";
+import { resolveConfigPath } from "./config/defaultConfig.js";
+import { validatePreservedOutputDirectory } from "./audit/outputBundle.js";
 import { assertSupportedVisualDiffEnvironment } from "./config/visualDiffMigration.js";
 import { validateOutputDirectory } from "./utils/fs.js";
 import {
@@ -34,7 +36,7 @@ export interface BrowserProbeResult {
 }
 
 export interface DoctorOptions {
-  config: string;
+  config?: string;
   policy?: string | null;
   out: string;
   baselineDir: string;
@@ -243,9 +245,17 @@ async function checkBrowser(
   };
 }
 
-function checkDirectory(id: string, label: string, directory: string): DoctorCheck {
+function checkDirectory(
+  id: string,
+  label: string,
+  directory: string,
+  outDir?: string
+): DoctorCheck {
   try {
     validateOutputDirectory(directory);
+    if (outDir) {
+      validatePreservedOutputDirectory(outDir, directory, label);
+    }
     return {
       id,
       status: "pass",
@@ -281,9 +291,14 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     }
   });
 
-  const configPath = path.resolve(cwd, options.config);
+  const configPath = resolveConfigPath(options.config);
+  const outDir = path.resolve(cwd, options.out);
+  let trendHistoryDir: string | undefined;
   try {
     const config = await loadConfig(configPath, { policy: options.policy ?? null });
+    if (config.trends?.enabled) {
+      trendHistoryDir = path.resolve(outDir, config.trends.historyDir);
+    }
     checks.push({
       id: "config",
       status: "pass",
@@ -303,10 +318,15 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     });
   }
 
-  checks.push(checkDirectory("out", "Output directory", path.resolve(cwd, options.out)));
+  checks.push(checkDirectory("out", "Output directory", outDir));
   checks.push(
-    checkDirectory("baseline", "Baseline directory", path.resolve(cwd, options.baselineDir))
+    checkDirectory("baseline", "Baseline directory", path.resolve(cwd, options.baselineDir), outDir)
   );
+  if (trendHistoryDir) {
+    checks.push(
+      checkDirectory("trend-history", "Trend history directory", trendHistoryDir, outDir)
+    );
+  }
   checks.push(
     await checkBrowser(env, strict, options.playwrightChromiumPath, options.browserProbe)
   );

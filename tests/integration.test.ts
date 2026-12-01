@@ -6,6 +6,9 @@ import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright";
+import { resolveBrowserExecutablePath } from "../src/utils/browserExecutable.js";
 import {
   cleanupRepoRootNoise,
   closeFixtureServer,
@@ -447,6 +450,33 @@ describe("CLI integration", () => {
         expect(changedResult?.mismatchRatio).toBeGreaterThan(0);
         expect(changedResult?.diffPath).toBeTruthy();
         expect(existsSync(path.join(changedOutDir, changedResult!.diffPath!))).toBe(true);
+        const executablePath = resolveBrowserExecutablePath(process.env.CHROME_PATH);
+        const browser = await chromium.launch(executablePath ? { executablePath } : {});
+        try {
+          const page = await browser.newPage({ reducedMotion: "reduce" });
+          await page.goto(pathToFileURL(path.join(changedOutDir, "report.html")).href);
+          const link = page.getByRole("link", { name: "Visual comparison", exact: true });
+          const details = page.locator("#visual-comparisons");
+          await link.press("Enter");
+          await details.waitFor();
+          await page.getByRole("button", { name: "Summary", exact: true }).click();
+          expect(await details.isVisible()).toBe(false);
+          await link.press("Enter");
+          await details.waitFor();
+          expect(await details.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+
+          const download = path.join(visualRoot, "download", "artifacts");
+          await cp(changedOutDir, download, { recursive: true });
+          await page.goto(pathToFileURL(path.join(download, "report.html")).href);
+          await link.press("Enter");
+          await page.getByText("Compare images", { exact: true }).click();
+          await page
+            .getByRole("status")
+            .filter({ hasText: "checkout containing the reviewed baselines" })
+            .waitFor();
+        } finally {
+          await browser.close();
+        }
       } finally {
         if (visualServer) {
           await closeFixtureServer(visualServer);
@@ -456,6 +486,25 @@ describe("CLI integration", () => {
     },
     MULTI_AUDIT_TEST_TIMEOUT_MS
   );
+
+  it("opens and closes a Lighthouse score breakdown with the keyboard", async () => {
+    const executablePath = resolveBrowserExecutablePath(process.env.CHROME_PATH);
+    const browser = await chromium.launch(executablePath ? { executablePath } : {});
+    try {
+      const page = await browser.newPage({ reducedMotion: "reduce" });
+      await page.goto(pathToFileURL(path.join(ROOT, "docs/proof/fixture-report.html")).href);
+      const score = page.getByRole("button", { name: "Performance score breakdown", exact: true });
+      const panel = page.locator("#gauge-detail-performance");
+      await score.press("Enter");
+      await panel.waitFor();
+      expect(await score.getAttribute("aria-expanded")).toBe("true");
+      await score.press("Space");
+      await panel.waitFor({ state: "hidden" });
+      expect(await score.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
 
   it(
     "classifies input and redirect URL payloads without changing browser navigation",
@@ -942,7 +991,7 @@ describe("CLI integration", () => {
 
         const html = await readFile(reportPath, "utf8");
         expect(html).toContain("Aggregate report for 2 pages");
-        expect(html).toContain("Target Coverage");
+        expect(html).toContain('data-target-coverage-table="true"');
         expect(html).toContain("landing");
         expect(html).toContain("pricing");
         expect(html).toContain(`${baseUrl}/`);

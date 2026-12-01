@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { gatekeeperLogo } from "../src/report/templates/brand.js";
+import { comparisonScript } from "../src/report/templates/imageComparison.js";
 
 function readRepoFile(relativePath: string): string {
   return readFileSync(path.join(process.cwd(), relativePath), "utf8");
@@ -23,6 +25,9 @@ describe("documentation proof", () => {
   it("publishes the proof artifact set referenced by the public docs", () => {
     const requiredFiles = [
       "docs/assets/report-screenshot.png",
+      "docs/assets/fixture-baseline.png",
+      "docs/assets/fixture-current.png",
+      "docs/assets/fixture-difference.png",
       "docs/proof/fixture-action-plan.md",
       "docs/proof/fixture-lighthouse.json",
       "docs/proof/fixture-pr-risk-ledger.json",
@@ -40,6 +45,8 @@ describe("documentation proof", () => {
         `${relativePath} should exist`
       ).toBe(true);
     });
+    expect(readRepoFile("docs/assets/compare.js").trim()).toBe(comparisonScript.trim());
+    expect(readRepoFile("docs/assets/gatekeeper.svg").trim()).toBe(gatekeeperLogo);
   });
 
   it("keeps the report preview dimensions aligned with the committed PNG", () => {

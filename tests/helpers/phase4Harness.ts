@@ -16,6 +16,9 @@ export const mockRunLighthouseAudit = vi.fn();
 export const mockRunVisualDiff = vi.fn();
 const CLEANUP_RETRY_CODES = new Set(["EBUSY", "ENOTEMPTY", "EPERM", "EACCES"]);
 
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn().mockResolvedValue([{ address: "203.0.113.10", family: 4 }])
+}));
 vi.mock("../../src/config/loadConfig.js", () => ({
   loadConfig: mockLoadConfig
 }));

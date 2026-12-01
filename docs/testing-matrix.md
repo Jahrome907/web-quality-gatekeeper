@@ -12,7 +12,7 @@ when that behavior regresses.
 - `npm run validate:full`: engine preflight, lint, typecheck, build, tests, runtime dependency audit, and toolchain dependency audit
 - `npm run contracts:check`: summary and PR Risk Ledger contract drift gate
 - `npm run security:audit`: runtime dependency audit exceptions gate
-- `npm run release:dry-run`: release-prep gate that runs full maintainer validation, contract checks, package smoke, Action smoke, and Python smoke
+- `npm run release:dry-run`: full maintainer validation followed by the Python smoke test
 - `.github/workflows/action-smoke.yml`: composite Action smoke in workflow context
 - `.github/workflows/npm-pack-smoke.yml`: tarball consumer smoke in workflow context
 - `.github/workflows/quality-gate.yml`: repo CI, coverage, and runtime audit gate
@@ -31,7 +31,7 @@ when that behavior regresses.
 | PR Risk Ledger JSON and Markdown artifacts                                | unit + integration                   | `tests/prRiskLedger.test.ts`, `tests/integration.test.ts`                                                           |
 | Consumer init scaffold                                                    | unit + CLI behavior                  | `tests/init.scaffold.test.ts`, `src/cli.ts`                                                                         |
 | Local setup diagnostics (`wqg doctor`)                                    | unit + CLI behavior                  | `tests/doctor.test.ts`, `src/doctor.ts`, `src/cli.ts`                                                               |
-| Release validation Node.js engine preflight                               | unit + release gates                 | `tests/node-engine.test.ts`, `scripts/ci/assert-node-engine.mjs`, `package.json`, `scripts/ci/release-dry-run.mjs`  |
+| Release validation Node.js engine preflight                               | unit + release gates                 | `tests/node-engine.test.ts`, `scripts/ci/assert-node-engine.mjs`, `package.json`                                    |
 | Tarball contents and packaged CLI behavior                                | local smoke + workflow smoke         | `tests/package.smoke.test.ts`, `.github/workflows/npm-pack-smoke.yml`, `tests/workflow.invariants.test.ts`          |
 | Package entrypoints, type metadata, and shipped asset allowlist           | unit + local smoke                   | `tests/package.metadata.test.ts`, `scripts/ci/pack-smoke.mjs`, `package.json`                                       |
 | Composite Action artifact output and summary linkage                      | workflow smoke + invariant guard     | `.github/workflows/action-smoke.yml`, `tests/workflow.invariants.test.ts`                                           |

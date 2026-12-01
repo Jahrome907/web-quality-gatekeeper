@@ -1,8 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { ConfigSchema, MAX_EXTENDS_REFERENCES, MAX_EXTENDS_REFERENCE_LENGTH } from "./schema.js";
 import type { Config } from "./schema.js";
-import { defaultConfig } from "./defaultConfig.js";
+import { packagedDefaultConfigPath } from "./defaultConfig.js";
 import { resolvePolicyReference } from "./policies.js";
 
 export interface LoadConfigOptions {
@@ -80,13 +80,22 @@ async function readJsonObject(filePath: string): Promise<JsonObject> {
   return parsed;
 }
 
-async function loadLayeredConfig(filePath: string, visited: Set<string>): Promise<JsonObject> {
+async function loadLayeredConfig(
+  filePath: string,
+  visited: Set<string>,
+  defaultsLoaded: boolean
+): Promise<JsonObject> {
   const resolvedPath = path.resolve(filePath);
-  if (visited.has(resolvedPath)) {
+  // Keep relative extends anchored at the supplied path, even in a linked package.
+  const identity = await realpath(resolvedPath).catch(() => resolvedPath);
+  if (defaultsLoaded && path.relative(packagedDefaultConfigPath, identity) === "") {
+    return {};
+  }
+  if (visited.has(identity)) {
     throw new Error(`Config extends cycle detected at ${resolvedPath}`);
   }
 
-  visited.add(resolvedPath);
+  visited.add(identity);
   const rawConfig = await readJsonObject(resolvedPath);
   const hasExtends = Object.prototype.hasOwnProperty.call(rawConfig, "extends");
   if (hasExtends && !Array.isArray(rawConfig.extends)) {
@@ -124,14 +133,14 @@ async function loadLayeredConfig(filePath: string, visited: Set<string>): Promis
   let merged: JsonObject = {};
   for (const ref of extendRefs) {
     const resolvedReference = resolvePolicyReference(ref, path.dirname(resolvedPath));
-    const layer = await loadLayeredConfig(resolvedReference, visited);
+    const layer = await loadLayeredConfig(resolvedReference, visited, defaultsLoaded);
     merged = mergeConfigValues(merged, layer) as JsonObject;
   }
 
   const selfConfig: JsonObject = { ...rawConfig };
   delete selfConfig.extends;
 
-  visited.delete(resolvedPath);
+  visited.delete(identity);
   return mergeConfigValues(merged, selfConfig) as JsonObject;
 }
 
@@ -139,15 +148,15 @@ export async function loadConfig(
   configPath: string,
   options: LoadConfigOptions = {}
 ): Promise<Config> {
-  let merged: JsonObject = cloneValue(defaultConfig) as JsonObject;
+  let merged = await loadLayeredConfig(packagedDefaultConfigPath, new Set(), false);
 
   if (options.policy) {
     const policyPath = resolvePolicyReference(options.policy, process.cwd());
-    const policyLayer = await loadLayeredConfig(policyPath, new Set());
+    const policyLayer = await loadLayeredConfig(policyPath, new Set(), true);
     merged = mergeConfigValues(merged, policyLayer) as JsonObject;
   }
 
-  const configLayer = await loadLayeredConfig(configPath, new Set());
+  const configLayer = await loadLayeredConfig(configPath, new Set(), true);
   merged = mergeConfigValues(merged, configLayer) as JsonObject;
 
   const result = ConfigSchema.safeParse(merged);

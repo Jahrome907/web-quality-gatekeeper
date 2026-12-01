@@ -79,7 +79,7 @@ Change here when:
 - `action.yml`: composite Action inputs, outputs, and consumer-path behavior.
 - `.github/workflows/*`: repo-owned CI, release, publish, pack smoke, and Pages
   automation.
-- `scripts/ci/*`: local smoke helpers and release dry-run entrypoints.
+- `scripts/ci/*`: package, Action, and workflow checks.
 - `examples/consumer-workflow.yml`: published example for downstream consumers.
 
 Change here when:

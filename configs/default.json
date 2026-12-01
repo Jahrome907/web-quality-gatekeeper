@@ -16,7 +16,7 @@
   "screenshots": [
     {
       "name": "home",
-      "path": "/",
+      "path": "@target",
       "fullPage": true
     }
   ],

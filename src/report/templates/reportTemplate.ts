@@ -1,7 +1,9 @@
+import { gatekeeperLogoUrl } from "./brand.js";
+import { comparisonScript } from "./imageComparison.js";
+import { reportStyles } from "./reportStyles.js";
 import type { Summary, SummaryV2 } from "../summary.js";
 import type { ReportViewModel } from "../viewModel.js";
 
-type ScoreTone = "good" | "warn" | "bad" | "muted";
 type VitalState = "pass" | "needs-improvement" | "fail" | "unknown";
 type GaugeKey = "performance" | "accessibility" | "best-practices" | "seo";
 
@@ -48,9 +50,6 @@ interface VitalDefinition {
 
 const MAX_DIAGNOSTIC_ROWS = 25;
 const GALLERY_VISIBLE_COUNT = 8;
-const GAUGE_RADIUS = 44;
-const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS;
-
 const VITAL_DEFINITIONS: VitalDefinition[] = [
   { id: "fcp", label: "First Contentful Paint", unit: "ms", good: 1800, needsImprovement: 3000 },
   { id: "lcp", label: "Largest Contentful Paint", unit: "ms", good: 2500, needsImprovement: 4000 },
@@ -155,31 +154,21 @@ function pickField(record: Record<string, unknown> | null, keys: string[]): unkn
   return undefined;
 }
 
-function scoreTone(score: number | null | undefined): ScoreTone {
-  if (typeof score !== "number") {
-    return "muted";
-  }
-  if (score >= 0.9) {
-    return "good";
-  }
-  if (score >= 0.5) {
-    return "warn";
-  }
-  return "bad";
-}
-
 function statusPill(status: string): string {
   const normalized = status.toLowerCase();
   return `<span class="pill ${normalized}">${escapeHtml(formatStatusLabel(status))}</span>`;
 }
 
+function hasCheckFindings(summary: Summary | SummaryV2, check: keyof Summary["steps"]): boolean {
+  if (check === "a11y") return (summary.a11y?.violations ?? 0) > 0;
+  if (check === "perf")
+    return Object.values(summary.performance?.budgetResults ?? {}).includes(false);
+  return check === "visual" && summary.visual?.failed === true;
+}
+
 function formatStatusLabel(status: string): string {
   const normalized = status.replaceAll("-", " ").toLowerCase();
   return normalized.length > 0 ? `${normalized[0]!.toUpperCase()}${normalized.slice(1)}` : status;
-}
-
-function toneBadge(label: string, tone: ScoreTone): string {
-  return `<span class="tone-badge ${tone}">${escapeHtml(label)}</span>`;
 }
 
 function normalizeAssetPath(
@@ -224,165 +213,12 @@ function renderGalleryOverflow(items: string[], noun: string, containerClass: st
   `;
 }
 
-function renderRadarChart(
-  categoryScores:
-    | {
-        performance?: number;
-        accessibility?: number;
-        bestPractices?: number;
-        seo?: number;
-      }
-    | undefined
-): string {
-  const axes = [
-    { key: "performance" as const, label: "Perf", full: "Performance" },
-    { key: "accessibility" as const, label: "A11y", full: "Accessibility" },
-    { key: "seo" as const, label: "SEO", full: "SEO" },
-    { key: "bestPractices" as const, label: "Best", full: "Best Practices" }
-  ];
-
-  const values = axes.map((a) => {
-    const raw = categoryScores?.[a.key];
-    return typeof raw === "number" ? clamp(Math.round(raw * 100), 0, 100) : 0;
-  });
-
-  const chartSize = 340;
-  const cx = 170;
-  const cy = 172;
-  const maxR = 96;
-  const levels = 5;
-  const n = axes.length;
-  const step = (2 * Math.PI) / n;
-  const angles = axes.map((_, i) => -Math.PI / 2 + i * step);
-
-  const px = (a: number, r: number) => Number((cx + r * Math.cos(a)).toFixed(1));
-  const py = (a: number, r: number) => Number((cy + r * Math.sin(a)).toFixed(1));
-
-  let gridPaths = "";
-  for (let lv = 1; lv <= levels; lv++) {
-    const r = (maxR * lv) / levels;
-    const pts = angles.map((a) => `${px(a, r)},${py(a, r)}`).join(" ");
-    gridPaths += `<polygon points="${pts}" class="radar-grid" />`;
-  }
-
-  let axisLines = "";
-  for (const angle of angles) {
-    axisLines += `<line x1="${cx}" y1="${cy}" x2="${px(angle, maxR)}" y2="${py(angle, maxR)}" class="radar-axis" />`;
-  }
-
-  const dataPts = values.map((v, i) => {
-    const r = (maxR * v) / 100;
-    return `${px(angles[i]!, r)},${py(angles[i]!, r)}`;
-  });
-  const dataPolygon = `<polygon points="${dataPts.join(" ")}" class="radar-area" />`;
-  const dataOutline = `<polygon points="${dataPts.join(" ")}" class="radar-outline" />`;
-
-  let dots = "";
-  values.forEach((v, i) => {
-    const r = (maxR * v) / 100;
-    const tone = scoreTone(v / 100);
-    dots += `<circle cx="${px(angles[i]!, r)}" cy="${py(angles[i]!, r)}" r="4.5" class="radar-dot ${tone}" />`;
-  });
-
-  let labels = "";
-  axes.forEach((axis, i) => {
-    const pointX = px(angles[i]!, maxR);
-    const pointY = py(angles[i]!, maxR);
-    const isRight = pointX > cx + 5;
-    const isLeft = pointX < cx - 5;
-    const anchor = isRight ? "start" : isLeft ? "end" : "middle";
-    const labelX = isLeft
-      ? Math.max(36, pointX - 40)
-      : isRight
-        ? Math.min(chartSize - 36, pointX + 40)
-        : cx;
-    const direction = pointY < cy - 5 ? "top" : pointY > cy + 5 ? "bottom" : "middle";
-    const labelY =
-      direction === "top" ? pointY - 28 : direction === "bottom" ? pointY + 30 : pointY + 4;
-    const scoreDy = direction === "middle" ? 16 : 14;
-    const scorePrefix = "";
-    labels += `
-      <text x="${labelX}" y="${labelY}" text-anchor="${anchor}" class="radar-label">
-        <tspan x="${labelX}" class="radar-label-text">${escapeHtml(axis.label)}</tspan>
-        <tspan x="${labelX}" dy="${scoreDy}" class="radar-score">${scorePrefix}${values[i]}</tspan>
-      </text>
-    `;
-  });
-
-  let markers = "";
-  for (let lv = 1; lv <= levels; lv++) {
-    const pct = Math.round((lv / levels) * 100);
-    const r = (maxR * lv) / levels;
-    markers += `<text x="${cx + 8}" y="${py(-Math.PI / 2, Math.max(0, r - 10)) + 4}" class="radar-marker">${pct}</text>`;
-  }
-
-  const ariaLabel = axes.map((a, i) => `${a.full}: ${values[i]}`).join(", ");
-
-  return `
-    <div class="radar-wrapper">
-      <svg viewBox="0 0 ${chartSize} ${chartSize}" class="radar-chart" role="img"
-           aria-label="Category scores radar chart, ${escapeHtml(ariaLabel)}">
-        ${gridPaths}
-        ${axisLines}
-        ${dataPolygon}
-        ${dataOutline}
-        ${dots}
-        ${labels}
-        ${markers}
-      </svg>
-    </div>
-  `;
-}
-
-function renderGauge(label: string, score: number | null | undefined, key: GaugeKey): string {
-  const triggerStart = `<button type="button" class="gauge-trigger" data-gauge-key="${key}" aria-expanded="false" aria-controls="gauge-detail-${key}">`;
-  const triggerEnd = `</button>`;
-  if (typeof score !== "number") {
-    return `
-      ${triggerStart}
-        <article class="gauge-card card">
-          <h3>${escapeHtml(label)}</h3>
-          <div class="gauge-shell muted-gauge">
-            <span class="gauge-empty">n/a</span>
-          </div>
-          <p class="gauge-hint">Click for breakdown</p>
-        </article>
-      ${triggerEnd}
-    `;
-  }
-
-  const percent = clamp(Math.round(score * 100), 0, 100);
-  const tone = scoreTone(score);
-  const dash = (percent / 100) * GAUGE_CIRCUMFERENCE;
-  const gap = GAUGE_CIRCUMFERENCE - dash;
-
-  return `
-    ${triggerStart}
-      <article class="gauge-card card">
-        <h3>${escapeHtml(label)}</h3>
-        <div class="gauge-shell">
-          <svg viewBox="0 0 120 120" role="img" aria-label="${escapeHtml(
-            `${label} score ${percent} out of 100`
-          )}">
-            <circle class="gauge-track" cx="60" cy="60" r="${GAUGE_RADIUS}" />
-            <circle
-              class="gauge-progress ${tone}"
-              cx="60"
-              cy="60"
-              r="${GAUGE_RADIUS}"
-              stroke-dasharray="${dash} ${gap}"
-            />
-          </svg>
-          <div class="gauge-value">
-            <strong>${percent}</strong>
-            <span>/100</span>
-          </div>
-        </div>
-        ${toneBadge(tone === "good" ? "Good" : tone === "warn" ? "Needs improvement" : "Poor", tone)}
-        <p class="gauge-hint">Click for breakdown</p>
-      </article>
-    ${triggerEnd}
-  `;
+function renderScore(label: string, score: number | null | undefined, key: GaugeKey): string {
+  const value = typeof score === "number" ? Math.round(clamp(score, 0, 1) * 100) : null;
+  return `<tr><th scope="row">
+    <button type="button" class="score-button" data-gauge-key="${key}" aria-expanded="false" aria-controls="gauge-detail-${key}">
+      <span class="score-label">${escapeHtml(label)}</span><span class="sr-only"> score breakdown</span>
+    </button></th><td class="grade">${value ?? "n/a"}</td></tr>`;
 }
 
 function vitalState(value: number | null, def: VitalDefinition): VitalState {
@@ -408,57 +244,20 @@ function formatVitalValue(value: number | null, def: VitalDefinition): string {
   return `${Math.round(value)} ms`;
 }
 
-function thresholdPosition(value: number | null, def: VitalDefinition): number {
-  if (value === null) {
-    return 0;
-  }
-  const max = def.needsImprovement * 1.4;
-  if (max === 0) {
-    return 0;
-  }
-  return clamp((value / max) * 100, 0, 100);
-}
-
-function renderVitalCard(label: string, value: number | null, def: VitalDefinition): string {
+function renderVitalRow(def: VitalDefinition, value: number | null): string {
   const state = vitalState(value, def);
-  const markerLeft = thresholdPosition(value, def);
-  const stateLabel =
-    state === "pass"
-      ? "Pass"
-      : state === "needs-improvement"
-        ? "Needs improvement"
-        : state === "fail"
-          ? "Fail"
-          : "Unknown";
-  const unavailableNote =
-    value === null ? `<p class="vital-note">Not reported by this Lighthouse run.</p>` : "";
-
-  return `
-    <article class="vital-card card">
-      <header>
-        <h3>${escapeHtml(label)}</h3>
-        <span class="vital-value">${escapeHtml(formatVitalValue(value, def))}</span>
-      </header>
-      <div class="vital-bar" role="img" aria-label="${escapeHtml(
-        `${label} is ${stateLabel}. Pass threshold: ${def.good}, needs improvement threshold: ${def.needsImprovement}.`
-      )}">
-        <span class="vital-segment pass"></span>
-        <span class="vital-segment warn"></span>
-        <span class="vital-segment fail"></span>
-        ${
-          value === null
-            ? ""
-            : `<span class="vital-marker ${state}" style="left:${markerLeft.toFixed(1)}%"></span>`
-        }
-      </div>
-      <div class="vital-legend">
-        <span>Pass <= ${escapeHtml(formatVitalValue(def.good, def))}</span>
-        <span>Needs <= ${escapeHtml(formatVitalValue(def.needsImprovement, def))}</span>
-      </div>
-      <div class="vital-state ${state}">${escapeHtml(stateLabel)}</div>
-      ${unavailableNote}
-    </article>
-  `;
+  const labels = {
+    pass: "Good",
+    "needs-improvement": "Needs improvement",
+    fail: "Poor",
+    unknown: "Unavailable"
+  };
+  return `<tr>
+    <th scope="row"><span class="metric-name">${escapeHtml(def.label)}</span><abbr class="metric-abbr" title="${escapeHtml(def.label)}">${def.id.toUpperCase()}</abbr></th>
+    <td>${escapeHtml(formatVitalValue(value, def))}</td>
+    <td>≤ ${escapeHtml(formatVitalValue(def.good, def))}</td>
+    <td class="${state}">${labels[state]}</td>
+  </tr>`;
 }
 
 function normalizeDiagnosticEntry(value: unknown): DiagnosticEntry | null {
@@ -766,7 +565,6 @@ export function renderReportTemplate(
         .filter((entry): entry is Record<string, unknown> => entry !== null)
     : [];
 
-  // Executive summary.
   const a11yRows = a11y
     ? `
       <tr><th scope="row">Total violations</th><td>${a11y.violations}</td></tr>
@@ -777,22 +575,13 @@ export function renderReportTemplate(
     `
     : `<tr><td colspan="2">Skipped</td></tr>`;
 
-  // Gauges.
   const categoryScores = perf?.categoryScores;
-  const gaugeMarkup = [
-    renderGauge("Performance", categoryScores?.performance, "performance"),
-    renderGauge("Accessibility", categoryScores?.accessibility, "accessibility"),
-    renderGauge("Best Practices", categoryScores?.bestPractices, "best-practices"),
-    renderGauge("SEO", categoryScores?.seo, "seo")
+  const scoreMarkup = [
+    renderScore("Performance", categoryScores?.performance, "performance"),
+    renderScore("Accessibility", categoryScores?.accessibility, "accessibility"),
+    renderScore("Best Practices", categoryScores?.bestPractices, "best-practices"),
+    renderScore("SEO", categoryScores?.seo, "seo")
   ].join("");
-  const radarChartMarkup = renderRadarChart(categoryScores);
-  const statusChipsMarkup = [
-    `<span class="status-chip ${view.overallStatus}">Overall ${escapeHtml(formatStatusLabel(view.overallStatus))}</span>`,
-    `<span class="status-chip ${view.steps.a11y}">Accessibility ${escapeHtml(formatStatusLabel(view.steps.a11y))}</span>`,
-    `<span class="status-chip ${view.steps.perf}">Performance ${escapeHtml(formatStatusLabel(view.steps.perf))}</span>`,
-    `<span class="status-chip ${view.steps.visual}">Visual ${escapeHtml(formatStatusLabel(view.steps.visual))}</span>`
-  ].join("");
-
   const perfRecord = perf ? (perf as unknown as Record<string, unknown>) : null;
   const perfMetrics = toRecord(perfRecord?.metrics);
   const perfExtended = toRecord(perfRecord?.extendedMetrics);
@@ -805,16 +594,8 @@ export function renderReportTemplate(
   };
 
   const vitalsMarkup = VITAL_DEFINITIONS.map((def) =>
-    renderVitalCard(def.label, vitalValues[def.id as keyof typeof vitalValues], def)
+    renderVitalRow(def, vitalValues[def.id as keyof typeof vitalValues])
   ).join("");
-  const availableVitalCount = Object.values(vitalValues).filter((value) => value !== null).length;
-  const vitalsSummaryMarkup = `
-    <p class="section-note">
-      Lighthouse returned ${availableVitalCount} of ${VITAL_DEFINITIONS.length} timing metrics for this run.
-      Largest Contentful Paint and Cumulative Layout Shift are lab Web Vital signals; First Contentful Paint,
-      Total Blocking Time, and Time to First Byte are supporting diagnostics for triage.
-    </p>
-  `;
   const gaugeDetailsMarkup = `
     <article id="gauge-detail-performance" class="gauge-detail card" hidden aria-live="polite">
       <h3>Performance Score Breakdown</h3>
@@ -986,6 +767,17 @@ export function renderReportTemplate(
                   result.engine ? `<span>${escapeHtml(result.engine)}</span>` : ""
                 }</div>
               </header>
+              ${
+                baselinePath && currentPath
+                  ? `<details class="comparison-preview">
+                <summary>Compare images</summary>
+                <wqg-compare data-baseline-help="Extract the downloaded report into its original output directory in the checkout containing the reviewed baselines.">
+                  <img slot="baseline" loading="lazy" src="${escapeHtml(baselinePath)}" alt="${escapeHtml(result.name)} baseline">
+                  <img slot="current" loading="lazy" src="${escapeHtml(currentPath)}" alt="${escapeHtml(result.name)} current">
+                </wqg-compare>
+              </details>`
+                  : ""
+              }
               <div class="visual-grid">
                 <figure>
                   ${
@@ -1072,12 +864,7 @@ export function renderReportTemplate(
           )} requests · ${percentLabel}`;
           return `<span class="resource-segment ${slice.type.toLowerCase()}" style="width:${percent.toFixed(
             1
-          )}%"
-            tabindex="0"
-            aria-label="${escapeHtml(tooltipLabel)}"
-          >
-            <span class="resource-segment-tooltip">${escapeHtml(tooltipLabel)}</span>
-          </span>`;
+          )}%" title="${escapeHtml(tooltipLabel)}"></span>`;
         })
         .join("")
     : "";
@@ -1103,7 +890,6 @@ export function renderReportTemplate(
               <div class="resource-legend-item">
                 <span class="resource-legend-swatch ${slice.type.toLowerCase()}"></span>
                 <span>${slice.type}</span>
-                <span class="muted">(${escapeHtml(formatBytes(slice.bytes))})</span>
               </div>
             `
         )
@@ -1118,9 +904,8 @@ export function renderReportTemplate(
             const title = toStringValue(insight.title) ?? `Recommendation ${index + 1}`;
             const source = toStringValue(insight.source) ?? "unknown";
             const severity = (toStringValue(insight.severity) ?? "low").toLowerCase();
-            const why = toStringValue(insight.why) ?? "No rationale provided.";
-            const expectedImpact =
-              toStringValue(insight.expectedImpact) ?? "No impact estimate provided.";
+            const why = toStringValue(insight.why);
+            const expectedImpact = toStringValue(insight.expectedImpact);
             const remediationList = Array.isArray(insight.remediation)
               ? insight.remediation
                   .map((step) => toStringValue(step))
@@ -1136,15 +921,15 @@ export function renderReportTemplate(
                   .join("")
               : "";
             return `
-              <article class="violation-item">
+              <details class="violation-item">
+                <summary>
+                  <span class="rule-id">${escapeHtml(title)}</span>
+                  <span class="impact-badge ${escapeHtml(severity)}">${escapeHtml(severity)}</span>
+                  <span class="node-count">${escapeHtml(source)}</span>
+                </summary>
                 <div class="violation-content">
-                  <p>
-                    <span class="rule-id">${escapeHtml(title)}</span>
-                    <span class="impact-badge ${escapeHtml(severity)}">${escapeHtml(severity)}</span>
-                    <span class="node-count">${escapeHtml(source)}</span>
-                  </p>
-                  <p>${escapeHtml(why)}</p>
-                  <p class="violation-help"><strong>Expected impact:</strong> ${escapeHtml(expectedImpact)}</p>
+                  ${why ? `<p>${escapeHtml(why)}</p>` : ""}
+                  ${expectedImpact ? `<p>${escapeHtml(expectedImpact)}</p>` : ""}
                   ${
                     evidenceList.length > 0
                       ? `<p><strong>Evidence</strong></p><ul class="node-list">${evidenceList}</ul>`
@@ -1156,62 +941,97 @@ export function renderReportTemplate(
                       : ""
                   }
                 </div>
-              </article>
+              </details>
             `;
           })
           .join("")
-      : `<p class="muted">No remediation recommendations are available for this run.</p>`;
+      : "";
 
   const isAggregateView = Boolean(view.aggregate && view.aggregate.pageCount > 1);
   const headerTargetMarkup = escapeHtml(view.displayTarget);
-  const overviewCopy = isAggregateView
-    ? `Overall status is <strong>${escapeHtml(formatStatusLabel(view.overallStatus))}</strong>.
-        This aggregate report combines automated accessibility, Lighthouse performance diagnostics,
-        and deterministic visual diff checks across ${view.aggregate!.pageCount} audited pages.
-        Detailed score, vitals, screenshot, accessibility, performance, visual, and runtime sections below
-        focus on the primary page ${escapeHtml(view.aggregate!.primaryPageName ?? "default")} (${escapeHtml(view.aggregate!.primaryPageUrl)}).`
-    : `Overall status is <strong>${escapeHtml(formatStatusLabel(view.overallStatus))}</strong>.
-        This report combines automated accessibility, Lighthouse performance diagnostics,
-        and deterministic visual diff checks for a single review surface.`;
-  const summaryPointsMarkup = isAggregateView
-    ? `
-        <div class="summary-point">Audited pages: ${view.aggregate!.pageCount}</div>
-        <div class="summary-point">Failed pages: ${view.aggregate!.failedPages}</div>
-        <div class="summary-point">Aggregate accessibility step: ${statusPill(view.steps.a11y)}</div>
-        <div class="summary-point">Aggregate performance step: ${statusPill(view.steps.perf)}</div>
-      `
-    : `
-        <div class="summary-point">Accessibility step: ${statusPill(view.steps.a11y)}</div>
-        <div class="summary-point">Performance step: ${statusPill(view.steps.perf)}</div>
-        <div class="summary-point">Visual step: ${statusPill(view.steps.visual)}</div>
-        <div class="summary-point">Captured screenshots: ${screenshots.length}</div>
-      `;
+  const verdict = view.overallStatus === "pass" ? "Audit passed" : "Audit failed";
+  const hasFindings = insightRecommendations.length > 0 || view.trendInsights.length > 0;
+  const budgetChecks = Object.values(perf?.budgetResults ?? {});
+  const comparisons =
+    visual?.results.filter((result) => result.status === "diffed" && result.mismatchRatio !== null)
+      .length ?? 0;
+  const checks = [
+    [
+      "playwright",
+      "Browser",
+      "playwright-captures",
+      `${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"}`
+    ],
+    [
+      "a11y",
+      "Accessibility",
+      "accessibility-violations",
+      a11y ? `${a11y.violations} violation${a11y.violations === 1 ? "" : "s"}` : null
+    ],
+    [
+      "perf",
+      "Performance",
+      "core-web-vitals",
+      budgetChecks.length
+        ? `${budgetChecks.filter(Boolean).length} of ${budgetChecks.length} budgets met`
+        : null
+    ],
+    [
+      "visual",
+      "Visual comparison",
+      "visual-comparisons",
+      visual ? `${comparisons} of ${visual.results.length} images compared` : null
+    ]
+  ] as const;
+  const checkRows = checks
+    .map(([key, label, detail, observation]) => {
+      const pages = isAggregateView ? view.aggregate!.pages : null;
+      const findings = pages
+        ? pages.some((page) => page.steps[key] !== "skipped" && hasCheckFindings(page.details, key))
+        : hasCheckFindings(summary, key);
+      const status = view.steps[key] === "pass" && findings ? "warning" : view.steps[key];
+      const evidence = pages
+        ? `${pages.filter((page) => page.steps[key] !== "skipped").length} of ${pages.length} pages checked`
+        : status === "skipped"
+          ? null
+          : observation;
+      const target = pages ? "target-coverage" : detail;
+      const name =
+        status === "fail" || status === "warning" ? `<a href="#${target}">${label}</a>` : label;
+      return `<tr><th scope="row">${name}</th><td>${statusPill(status)}</td><td>${evidence ?? "Not measured"}</td></tr>`;
+    })
+    .join("");
   const targetCoverageRows = isAggregateView
     ? view
-        .aggregate!.pages.map(
-          (page) => `
+        .aggregate!.pages.map((page) => {
+          const name = escapeHtml(page.name);
+          const report = page.artifacts?.report;
+          const link =
+            report && /^pages\/[\w-]+\/report\.html$/.test(report)
+              ? `<a href="${escapeHtml(rebaseAssetPath?.(report) ?? report)}">${name}</a>`
+              : name;
+          return `
             <tr>
-              <th scope="row">${escapeHtml(page.name)}</th>
+              <th scope="row">${link}</th>
               <td>${escapeHtml(page.url)}</td>
               <td>${statusPill(page.overallStatus)}</td>
               <td>${page.metrics.a11yViolations}</td>
               <td>${page.metrics.performanceScore === null ? "n/a" : formatNumber(page.metrics.performanceScore * 100, 0)}</td>
               <td>${page.durationMs}</td>
             </tr>
-          `
-        )
+          `;
+        })
         .join("")
     : "";
   const targetCoverageSection = isAggregateView
     ? `
         <section id="target-coverage" class="section card" data-view-section="simple">
-          <h2>Target Coverage</h2>
+          <h2>Audited pages</h2>
           <p class="muted">
-            This root report aggregates all audited pages. The detailed sections below focus on
-            <strong>${escapeHtml(view.aggregate!.primaryPageName ?? "default")}</strong>
-            at ${escapeHtml(view.aggregate!.primaryPageUrl)}.
+            ${view.aggregate!.failedPages} of ${view.aggregate!.pageCount} pages failed. Scores and diagnostics below are for
+            <strong>${escapeHtml(view.aggregate!.primaryPageName ?? "default")}</strong> (${escapeHtml(view.aggregate!.primaryPageUrl)}).
           </p>
-          <table data-target-coverage-table="true">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Audited pages"><table data-target-coverage-table="true">
             <thead>
               <tr>
                 <th scope="col">Page</th>
@@ -1225,20 +1045,15 @@ export function renderReportTemplate(
             <tbody>
               ${targetCoverageRows}
             </tbody>
-          </table>
+          </table></div>
         </section>
       `
-    : "";
-  const primaryDetailNote = isAggregateView
-    ? `<p class="muted">Detailed metrics below represent the primary page ${escapeHtml(
-        view.aggregate!.primaryPageName ?? "default"
-      )} at ${escapeHtml(view.aggregate!.primaryPageUrl)}.</p>`
     : "";
   const trendInsightMarkup =
     view.trendInsights.length > 0
       ? `
           <div class="trend-insight-group">
-            <h3>Trend Insights</h3>
+            <h3>Trends</h3>
             ${view.trendInsights
               .map(
                 (insight) => `
@@ -1265,1385 +1080,91 @@ export function renderReportTemplate(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Web Quality Gatekeeper Report</title>
-  <link
-    rel="icon"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232566d9'/%3E%3Cpath d='M18 17h7l7 21 7-21h7l-11 30h-6z' fill='%23fff'/%3E%3C/svg%3E" />
-  <style>
-    /* Theme/print/responsive CSS */
-    :root {
-      color-scheme: light;
-      --bg: #eef2f8;
-      --bg-strong: #dce6f5;
-      --card: #ffffff;
-      --text: #1c2533;
-      --muted: #5f6c7e;
-      --border: #d7dee9;
-      --accent: #0d6efd;
-      --good: #0c5a2c;
-      --warn: #6f3f00;
-      --bad: #b42318;
-      --shadow: 0 10px 26px rgba(26, 35, 49, 0.09);
-      --chart-js: #0b6e99;
-      --chart-css: #6c4ce4;
-      --chart-image: #1e9d4d;
-      --chart-font: #bf7900;
-      --chart-other: #6c7380;
-    }
-
-    html[data-theme="dark"] {
-      color-scheme: dark;
-      --bg: #0f1724;
-      --bg-strong: #182238;
-      --card: #111b2c;
-      --text: #edf2fb;
-      --muted: #b6c0cf;
-      --border: #2a3850;
-      --accent: #5ca7ff;
-      --good: #4bd28a;
-      --warn: #ffb34d;
-      --bad: #ff8278;
-      --shadow: 0 14px 30px rgba(4, 7, 12, 0.45);
-      --chart-js: #62c1ea;
-      --chart-css: #ab96ff;
-      --chart-image: #64d98c;
-      --chart-font: #ffce7d;
-      --chart-other: #c2c8d2;
-    }
-
-    body {
-      margin: 0;
-      font-family: Aptos, Arial, sans-serif;
-      background:
-        radial-gradient(circle at 10% 10%, var(--bg-strong), transparent 40%),
-        radial-gradient(circle at 90% 0%, rgba(13, 110, 253, 0.12), transparent 32%),
-        var(--bg);
-      color: var(--text);
-    }
-
-    .container {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 28px 22px 48px;
-    }
-
-    .jump-nav {
-      position: sticky;
-      top: 10px;
-      z-index: 40;
-      margin: 0 0 18px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      background: color-mix(in srgb, var(--card) 88%, var(--bg-strong) 12%);
-      border-radius: 10px;
-      box-shadow: var(--shadow);
-      padding: 8px 10px;
-    }
-
-    .jump-nav-list {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .jump-nav-link {
-      display: inline-block;
-      text-decoration: none;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 5px 10px;
-      background: var(--card);
-    }
-
-    .jump-nav-link:hover,
-    .jump-nav-link:focus-visible {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.3);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
-    }
-
-    .header {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-
-    .header h1 {
-      margin: 0;
-      font-size: 30px;
-    }
-
-    .meta {
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .theme-toggle {
-      align-self: start;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      border-radius: 999px;
-      padding: 8px 14px;
-      cursor: pointer;
-      font: inherit;
-    }
-
-    .theme-toggle:focus-visible,
-    .view-toggle:focus-visible {
-      outline: 2px solid color-mix(in srgb, var(--accent) 68%, transparent);
-      outline-offset: 2px;
-    }
-
-    .view-toggle-group {
-      display: inline-flex;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-      background: var(--card);
-    }
-
-    .view-toggle {
-      border: 0;
-      border-right: 1px solid var(--border);
-      background: transparent;
-      color: var(--text);
-      padding: 8px 12px;
-      cursor: pointer;
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-    }
-
-    .view-toggle:last-child {
-      border-right: 0;
-    }
-
-    .view-toggle[aria-pressed="true"] {
-      background: color-mix(in srgb, var(--accent) 18%, var(--card));
-      color: var(--text);
-    }
-
-    /* Executive summary */
-    .summary-card {
-      margin-bottom: 18px;
-    }
-
-    .summary-card p {
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.5;
-    }
-
-    .summary-points {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-      margin-top: 14px;
-    }
-
-    .status-chip-row {
-      margin-top: 12px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .status-chip {
-      display: inline-flex;
-      align-items: center;
-      font-size: 12px;
-      font-weight: 700;
-      border-radius: 999px;
-      padding: 4px 10px;
-      border: 1px solid var(--border);
-      background: color-mix(in srgb, var(--card) 92%, var(--bg-strong) 8%);
-    }
-
-    .status-chip.pass {
-      color: var(--good);
-      border-color: var(--border);
-      border-color: color-mix(in srgb, var(--good) 35%, var(--border));
-    }
-
-    .status-chip.fail {
-      color: var(--bad);
-      border-color: var(--border);
-      border-color: color-mix(in srgb, var(--bad) 35%, var(--border));
-    }
-
-    .status-chip.skipped {
-      color: var(--warn);
-      border-color: var(--border);
-      border-color: color-mix(in srgb, var(--warn) 35%, var(--border));
-    }
-
-    .summary-point {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      background: color-mix(in srgb, var(--card) 90%, var(--accent) 10%);
-      font-size: 14px;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      box-shadow: var(--shadow);
-      transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
-    }
-
-    .card:hover,
-    .card:focus-within {
-      transform: translateY(-1px);
-      border-color: var(--accent);
-      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-      box-shadow: 0 12px 30px rgba(26, 35, 49, 0.14);
-    }
-
-    .card h3 {
-      margin: 0 0 8px;
-      font-size: 16px;
-      color: var(--muted);
-    }
-
-    .card strong {
-      font-size: 20px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-
-    th, td {
-      text-align: left;
-      padding: 8px 6px;
-      border-bottom: 1px solid var(--border);
-      font-size: 14px;
-      vertical-align: top;
-    }
-
-    th {
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .pill {
-      padding: 2px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .pill.pass {
-      background: color-mix(in srgb, var(--good) 12%, transparent);
-      color: var(--good);
-    }
-
-    .pill.fail {
-      background: color-mix(in srgb, var(--bad) 20%, transparent);
-      color: var(--bad);
-    }
-
-    .pill.skipped {
-      background: color-mix(in srgb, var(--warn) 16%, transparent);
-      color: var(--warn);
-    }
-
-    .tone-badge {
-      display: inline-flex;
-      align-items: center;
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 12px;
-      font-weight: 700;
-      width: fit-content;
-    }
-
-    .tone-badge.good {
-      background: color-mix(in srgb, var(--good) 10%, transparent);
-      color: var(--good);
-    }
-
-    .tone-badge.warn {
-      background: color-mix(in srgb, var(--warn) 12%, transparent);
-      color: var(--warn);
-    }
-
-    .tone-badge.bad {
-      background: color-mix(in srgb, var(--bad) 18%, transparent);
-      color: var(--bad);
-    }
-
-    .tone-badge.muted {
-      background: color-mix(in srgb, var(--muted) 16%, transparent);
-      color: var(--muted);
-    }
-
-    .section {
-      margin-bottom: 24px;
-    }
-
-    .section h2 {
-      font-size: 20px;
-      margin-bottom: 12px;
-    }
-
-    .section:target h2 {
-      scroll-margin-top: 70px;
-      color: var(--accent);
-    }
-
-    [data-report-view="simple"] [data-view-section="detailed"] {
-      display: none !important;
-    }
-
-    [data-report-view="simple"] [data-view-nav="detailed"] {
-      display: none !important;
-    }
-
-    .info-panel {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: color-mix(in srgb, var(--card) 90%, var(--bg-strong) 10%);
-      padding: 8px 10px;
-      margin: 0 0 12px;
-    }
-
-    .info-panel summary {
-      cursor: pointer;
-      font-weight: 600;
-      color: var(--muted);
-      font-size: 13px;
-      list-style: none;
-    }
-
-    .info-panel summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .info-panel p {
-      margin: 8px 0 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .section-note {
-      margin: 0 0 12px;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.5;
-      max-width: 76ch;
-    }
-
-    /* Gauges */
-    .gauge-card {
-      display: grid;
-      gap: 10px;
-      justify-items: center;
-      text-align: center;
-    }
-
-    .gauge-trigger {
-      border: 0;
-      padding: 0;
-      margin: 0;
-      background: transparent;
-      width: 100%;
-      text-align: inherit;
-      cursor: pointer;
-    }
-
-    .gauge-trigger:focus-visible .gauge-card {
-      outline: 2px solid rgba(13, 110, 253, 0.6);
-      outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
-      outline-offset: 2px;
-    }
-
-    .gauge-hint {
-      margin: 0;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-    }
-
-    /* Radar chart */
-    .scores-layout {
-      display: grid;
-      grid-template-columns: minmax(320px, 392px) 1fr;
-      gap: 20px;
-      margin-bottom: 16px;
-      align-items: start;
-    }
-
-    .scores-radar {
-      display: grid;
-      place-items: center;
-      min-width: 0;
-    }
-
-    .scores-gauges .grid {
-      margin-bottom: 0;
-    }
-
-    .radar-wrapper {
-      display: grid;
-      place-items: center;
-      width: 100%;
-      padding: 18px 16px 12px;
-    }
-
-    .radar-chart {
-      width: 100%;
-      max-width: 340px;
-      height: auto;
-      overflow: visible;
-    }
-
-    .radar-grid {
-      fill: none;
-      stroke: var(--border);
-      stroke-width: 0.8;
-    }
-
-    .radar-axis {
-      stroke: var(--border);
-      stroke-width: 0.8;
-    }
-
-    .radar-area {
-      fill: color-mix(in srgb, var(--accent) 18%, transparent);
-      stroke: none;
-      transform-origin: 140px 140px;
-      animation: radar-fill 0.8s ease-out both;
-    }
-
-    @keyframes radar-fill {
-      from { opacity: 0; transform: scale(0.3); }
-      to   { opacity: 1; transform: scale(1); }
-    }
-
-    .radar-outline {
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 2;
-      stroke-linejoin: round;
-    }
-
-    .radar-dot {
-      stroke: var(--card);
-      stroke-width: 2;
-    }
-
-    .radar-dot.good  { fill: var(--good); }
-    .radar-dot.warn  { fill: var(--warn); }
-    .radar-dot.bad   { fill: var(--bad); }
-    .radar-dot.muted { fill: var(--muted); }
-
-    .radar-label {
-      font-size: 12px;
-      font-weight: 700;
-      fill: var(--text);
-    }
-
-    .radar-label-text {
-    }
-
-    .radar-score {
-      font-size: 11px;
-      fill: var(--muted);
-      font-weight: 400;
-    }
-
-    .radar-marker {
-      font-size: 9px;
-      fill: var(--muted);
-    }
-
-    kbd {
-      display: inline-block;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 2px 6px;
-      font-family: Consolas, monospace;
-      font-size: 12px;
-      background: var(--bg);
-      min-width: 22px;
-      text-align: center;
-    }
-
-    .gauge-details {
-      margin-top: 12px;
-      display: grid;
-      gap: 10px;
-    }
-
-    .gauge-detail h3 {
-      margin: 0 0 8px;
-      color: var(--text);
-    }
-
-    .breakdown-list {
-      margin: 0;
-      padding-left: 18px;
-      display: grid;
-      gap: 6px;
-      font-size: 14px;
-    }
-
-    .gauge-shell {
-      position: relative;
-      width: 120px;
-      height: 120px;
-      display: grid;
-      place-items: center;
-    }
-
-    .gauge-track {
-      fill: none;
-      stroke: color-mix(in srgb, var(--muted) 22%, transparent);
-      stroke-width: 10;
-    }
-
-    .gauge-progress {
-      fill: none;
-      stroke-width: 10;
-      transform: rotate(-90deg);
-      transform-origin: 60px 60px;
-      stroke-linecap: round;
-    }
-
-    .gauge-progress.good {
-      stroke: var(--good);
-    }
-
-    .gauge-progress.warn {
-      stroke: var(--warn);
-    }
-
-    .gauge-progress.bad {
-      stroke: var(--bad);
-    }
-
-    .gauge-value {
-      position: absolute;
-      display: flex;
-      flex-direction: column;
-      line-height: 1;
-    }
-
-    .gauge-value strong {
-      font-size: 30px;
-    }
-
-    .gauge-value span {
-      color: var(--muted);
-      font-size: 13px;
-      margin-top: 4px;
-    }
-
-    .muted-gauge {
-      border-radius: 50%;
-      border: 10px solid rgba(95, 108, 126, 0.22);
-      border: 10px solid color-mix(in srgb, var(--muted) 22%, transparent);
-    }
-
-    .gauge-empty {
-      color: var(--muted);
-      font-size: 20px;
-      font-weight: 700;
-    }
-
-    .vital-card header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-      margin-bottom: 8px;
-    }
-
-    .vital-card h3 {
-      color: var(--text);
-      line-height: 1.25;
-      max-width: 15rem;
-    }
-
-    .vital-value {
-      font-weight: 700;
-      font-size: 16px;
-    }
-
-    .vital-bar {
-      position: relative;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 2px;
-      height: 14px;
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 8px;
-      border: 1px solid var(--border);
-    }
-
-    .vital-segment.pass {
-      background: color-mix(in srgb, var(--good) 40%, transparent);
-    }
-
-    .vital-segment.warn {
-      background: color-mix(in srgb, var(--warn) 45%, transparent);
-    }
-
-    .vital-segment.fail {
-      background: color-mix(in srgb, var(--bad) 45%, transparent);
-    }
-
-    .vital-marker {
-      position: absolute;
-      top: -3px;
-      margin-left: -4px;
-      width: 8px;
-      height: 20px;
-      border-radius: 3px;
-      border: 1px solid var(--card);
-    }
-
-    .vital-marker.pass {
-      background: var(--good);
-    }
-
-    .vital-marker.needs-improvement {
-      background: var(--warn);
-    }
-
-    .vital-marker.fail {
-      background: var(--bad);
-    }
-
-    .vital-legend {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .vital-state {
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .vital-note {
-      margin: 8px 0 0;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.4;
-    }
-
-    .vital-state.pass {
-      color: var(--good);
-    }
-
-    .vital-state.needs-improvement {
-      color: var(--warn);
-    }
-
-    .vital-state.fail {
-      color: var(--bad);
-    }
-
-    .vital-state.unknown {
-      color: var(--muted);
-    }
-
-    .capture-gallery {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 12px;
-    }
-
-    .gallery-expander {
-      margin-top: 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: color-mix(in srgb, var(--card) 92%, var(--bg-strong) 8%);
-      padding: 10px 12px;
-    }
-
-    .gallery-expander summary {
-      cursor: pointer;
-      font-weight: 600;
-      color: var(--accent);
-      list-style: none;
-      -webkit-user-select: none;
-      user-select: none;
-    }
-
-    .gallery-expander summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .gallery-expander[open] > summary {
-      margin-bottom: 10px;
-    }
-
-    .capture-card {
-      padding: 0;
-      overflow: hidden;
-    }
-
-    .capture-visual {
-      padding: 14px;
-      background:
-        linear-gradient(180deg, color-mix(in srgb, var(--card) 82%, var(--bg-strong) 18%), var(--bg));
-      border-bottom: 1px solid var(--border);
-    }
-
-    .zoom-trigger {
-      display: block;
-      width: 100%;
-      border: 0;
-      margin: 0;
-      padding: 0;
-      background: transparent;
-      cursor: zoom-in;
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: var(--shadow);
-    }
-
-    .capture-card img,
-    .capture-card .image-fallback {
-      width: 100%;
-      height: clamp(220px, 26vw, 320px);
-      object-fit: cover;
-      object-position: top left;
-      display: block;
-      background: color-mix(in srgb, var(--bg-strong) 70%, transparent);
-    }
-
-    .capture-card img {
-      transform: scale(2.15);
-      transform-origin: top left;
-    }
-
-    .capture-meta {
-      padding: 10px 12px 12px;
-      border-top: 1px solid var(--border);
-    }
-
-    .capture-meta h3 {
-      margin: 0 0 6px;
-      font-size: 14px;
-      color: var(--text);
-    }
-
-    .capture-url,
-    .capture-path {
-      margin: 0;
-      font-size: 12px;
-      color: var(--muted);
-      word-break: break-word;
-    }
-
-    .capture-path {
-      font-family: Consolas, monospace;
-      margin-top: 4px;
-    }
-
-    /* Opportunities */
-    .opportunity-title {
-      font-weight: 600;
-      margin-bottom: 3px;
-    }
-
-    .opportunity-id {
-      color: var(--muted);
-      font-family: Consolas, monospace;
-      font-size: 12px;
-    }
-
-    /* A11y details */
-    .violation-item {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      margin-bottom: 10px;
-      overflow: clip;
-      background: color-mix(in srgb, var(--card) 92%, var(--bg-strong) 8%);
-    }
-
-    .violation-item summary {
-      list-style: none;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      cursor: pointer;
-      padding: 12px 14px;
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .violation-item summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .rule-id {
-      font-family: Consolas, monospace;
-      font-size: 12px;
-      background: color-mix(in srgb, var(--bg-strong) 75%, transparent);
-      border-radius: 6px;
-      padding: 4px 8px;
-    }
-
-    .impact-badge {
-      border-radius: 999px;
-      padding: 3px 8px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .impact-badge.critical,
-    .impact-badge.serious {
-      background: color-mix(in srgb, var(--bad) 20%, transparent);
-      color: var(--bad);
-    }
-
-    .impact-badge.moderate,
-    .impact-badge.minor {
-      background: color-mix(in srgb, var(--warn) 20%, transparent);
-      color: var(--warn);
-    }
-
-    .impact-badge.unknown {
-      background: color-mix(in srgb, var(--muted) 20%, transparent);
-      color: var(--muted);
-    }
-
-    .node-count {
-      margin-left: auto;
-      color: var(--muted);
-      font-size: 12px;
-    }
-
-    .violation-content {
-      border-top: 1px solid var(--border);
-      padding: 12px 14px 14px;
-    }
-
-    .violation-content p {
-      margin: 0 0 10px;
-      line-height: 1.5;
-    }
-
-    .violation-tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-
-    .tag {
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 2px 8px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .node-list {
-      margin: 0;
-      padding-left: 18px;
-      display: grid;
-      gap: 8px;
-    }
-
-    .node-target {
-      font-family: Consolas, monospace;
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 2px;
-    }
-
-    .node-summary {
-      font-size: 13px;
-      line-height: 1.4;
-    }
-
-    /* Visual block */
-    .visual-card header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-
-    .visual-list {
-      display: grid;
-      gap: 12px;
-    }
-
-    .visual-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .visual-grid figure {
-      margin: 0;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      background: color-mix(in srgb, var(--card) 90%, var(--bg-strong) 10%);
-    }
-
-    .visual-grid img,
-    .image-fallback {
-      display: block;
-      width: 100%;
-      height: 180px;
-      object-fit: cover;
-      object-position: top left;
-      background: color-mix(in srgb, var(--bg-strong) 70%, transparent);
-    }
-
-    .image-fallback {
-      display: grid;
-      place-items: center;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .visual-grid figcaption {
-      padding: 8px 10px;
-      font-size: 12px;
-      color: var(--muted);
-      border-top: 1px solid var(--border);
-    }
-
-    .visual-ratio {
-      margin: 10px 0 0;
-      font-size: 14px;
-    }
-
-    /* Runtime diagnostics */
-    .diagnostic-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .diagnostic-card h3 {
-      margin-bottom: 6px;
-    }
-
-    .diagnostic-count {
-      font-size: 24px;
-      font-weight: 700;
-      margin-bottom: 8px;
-    }
-
-    .diagnostic-note {
-      color: var(--muted);
-      margin: 0 0 8px;
-      font-size: 13px;
-    }
-
-    /* Resource chart */
-    .resource-stack {
-      display: flex;
-      height: 18px;
-      border-radius: 999px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      margin-bottom: 12px;
-      background: color-mix(in srgb, var(--muted) 10%, transparent);
-    }
-
-    .resource-segment.js {
-      background: var(--chart-js);
-    }
-
-    .resource-segment.css {
-      background: var(--chart-css);
-    }
-
-    .resource-segment.image {
-      background: var(--chart-image);
-    }
-
-    .resource-segment.font {
-      background: var(--chart-font);
-    }
-
-    .resource-segment.other {
-      background: var(--chart-other);
-    }
-
-    .resource-segment {
-      position: relative;
-      min-width: 2px;
-      cursor: pointer;
-    }
-
-    .resource-segment-tooltip {
-      position: absolute;
-      left: 50%;
-      bottom: calc(100% + 8px);
-      transform: translateX(-50%);
-      background: color-mix(in srgb, var(--bg) 82%, #000 18%);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 11px;
-      line-height: 1.3;
-      padding: 6px 8px;
-      width: max-content;
-      max-width: 240px;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 120ms ease;
-      z-index: 3;
-    }
-
-    .resource-segment:hover .resource-segment-tooltip,
-    .resource-segment:focus-visible .resource-segment-tooltip {
-      opacity: 1;
-    }
-
-    .resource-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 12px;
-      margin: 8px 0 12px;
-    }
-
-    .resource-legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-    }
-
-    .resource-legend-swatch {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      display: inline-block;
-    }
-
-    .resource-legend-swatch.js {
-      background: var(--chart-js);
-    }
-
-    .resource-legend-swatch.css {
-      background: var(--chart-css);
-    }
-
-    .resource-legend-swatch.image {
-      background: var(--chart-image);
-    }
-
-    .resource-legend-swatch.font {
-      background: var(--chart-font);
-    }
-
-    .resource-legend-swatch.other {
-      background: var(--chart-other);
-    }
-
-    .lightbox {
-      position: fixed;
-      inset: 0;
-      z-index: 200;
-      display: grid;
-      place-items: center;
-    }
-
-    .lightbox[hidden] {
-      display: none;
-    }
-
-    .lightbox-backdrop {
-      position: absolute;
-      inset: 0;
-      background: rgba(8, 12, 20, 0.75);
-    }
-
-    .lightbox-dialog {
-      position: relative;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      width: min(96vw, 1200px);
-      max-height: 92vh;
-      overflow: auto;
-      padding: 10px;
-      box-shadow: var(--shadow);
-    }
-
-    .lightbox-close {
-      position: sticky;
-      top: 0;
-      margin-left: auto;
-      display: block;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 6px 10px;
-      background: var(--card);
-      color: var(--text);
-      cursor: pointer;
-      font: inherit;
-      z-index: 2;
-    }
-
-    .lightbox-image {
-      display: block;
-      width: 100%;
-      height: auto;
-      max-height: calc(92vh - 74px);
-      object-fit: contain;
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--bg-strong) 70%, transparent);
-    }
-
-    .lightbox-caption {
-      margin-top: 8px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .muted {
-      color: var(--muted);
-    }
-
-    a {
-      color: var(--accent);
-    }
-
-    @media (max-width: 940px) {
-      .header {
-        grid-template-columns: 1fr;
-      }
-
-      .header-actions {
-        justify-content: flex-start;
-      }
-
-      .visual-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .diagnostic-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .jump-nav {
-        position: static;
-      }
-
-      .scores-layout {
-        grid-template-columns: 1fr;
-      }
-
-      .radar-chart {
-        max-width: 320px;
-      }
-    }
-
-    @media (max-width: 720px) {
-      .container {
-        padding: 24px 16px 40px;
-      }
-
-      .header h1 {
-        font-size: 26px;
-      }
-
-      table {
-        font-size: 12px;
-      }
-
-      .capture-visual {
-        padding: 12px;
-      }
-
-      .capture-card img,
-      .capture-card .image-fallback {
-        height: 240px;
-      }
-    }
-
-    @media print {
-      body {
-        background: #fff;
-        color: #000;
-      }
-
-      .container {
-        max-width: none;
-        padding: 0;
-      }
-
-      .card {
-        box-shadow: none;
-        break-inside: avoid;
-      }
-
-      .theme-toggle {
-        display: none;
-      }
-    }
-  </style>
+  <link rel="icon" type="image/svg+xml" href="${gatekeeperLogoUrl}" />
+  <meta name="application-name" content="Web Quality Gatekeeper" />
+  <style>${reportStyles}</style>
 </head>
 <body>
-  <div class="container">
-    <nav class="jump-nav" aria-label="Report sections">
+  <a class="skip" href="#overview">Skip to results</a>
+  <header class="report-bar">
+    <a class="brand" href="#overview">
+      <img class="gate-mark" src="${gatekeeperLogoUrl}" alt="" width="24" height="24" />
+      Web Quality Gatekeeper
+    </a>
+    <div class="report-actions">
+      <button id="mobile-sections" type="button" aria-expanded="false" aria-controls="report-sections">Sections</button>
+      <details class="menu"><summary>Tools</summary><div class="menu-panel">
+        <button id="copy-summary" type="button">Copy summary</button>
+        <button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button>
+        <button id="shortcuts-toggle" type="button" aria-controls="shortcuts-overlay" aria-expanded="false" aria-haspopup="dialog">Keyboard shortcuts</button>
+      </div></details>
+    </div>
+  </header>
+  <div class="report-layout">
+    <aside id="report-sections">
+      <nav aria-label="Report sections">
+        <h2>Run details</h2>
       <ul class="jump-nav-list">
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#overview">Overview</a></li>
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#action-plan">Action Plan</a></li>
+        <li data-view-nav="simple"><a class="jump-nav-link" href="#overview">Check results</a></li>
+        ${hasFindings ? '<li data-view-nav="simple"><a class="jump-nav-link" href="#action-plan">Findings</a></li>' : ""}
         ${isAggregateView ? '<li data-view-nav="simple"><a class="jump-nav-link" href="#target-coverage">Targets</a></li>' : ""}
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#category-scores">Scores</a></li>
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#core-web-vitals">Vitals</a></li>
+        <li data-view-nav="simple"><a class="jump-nav-link" href="#category-scores">Lighthouse scores</a></li>
+        <li data-view-nav="simple"><a class="jump-nav-link" href="#core-web-vitals">Lab timings</a></li>
         <li data-view-nav="simple"><a class="jump-nav-link" href="#playwright-captures">Screenshots</a></li>
-        <li data-view-nav="simple"><a class="jump-nav-link" href="#accessibility-summary">A11y</a></li>
+        <li data-view-nav="simple"><a class="jump-nav-link" href="#accessibility-summary">Accessibility</a></li>
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#accessibility-violations">Violations</a></li>
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#lighthouse-opportunities">Opportunities</a></li>
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#visual-comparisons">Visual</a></li>
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#runtime-errors">Runtime</a></li>
         <li data-view-nav="detailed"><a class="jump-nav-link" href="#resource-breakdown">Resources</a></li>
       </ul>
-    </nav>
-    <div class="header">
-      <div>
-        <h1>Web Quality Gatekeeper</h1>
-        <div class="meta">${headerTargetMarkup}</div>
-        <div class="meta">Started <time data-iso="${escapeHtml(view.startedAt)}" datetime="${escapeHtml(view.startedAt)}">${escapeHtml(view.startedAt)}</time> · Duration ${formatNumber(view.durationMs, 0)} ms</div>
+      </nav>
+      <div class="view-toggle-group" role="group" aria-label="Report view">
+        <button class="view-toggle" data-view-mode="simple" type="button" aria-pressed="false">Summary</button>
+        <button class="view-toggle" data-view-mode="detailed" type="button" aria-pressed="true">Diagnostics</button>
       </div>
-      <div class="header-actions">
-        <div class="view-toggle-group" role="group" aria-label="Report view mode">
-          <button class="view-toggle" data-view-mode="simple" type="button" aria-pressed="false">Simple view</button>
-          <button class="view-toggle" data-view-mode="detailed" type="button" aria-pressed="true">Detailed view</button>
-        </div>
-        <button
-          id="shortcuts-toggle"
-          class="theme-toggle"
-          type="button"
-          aria-controls="shortcuts-overlay"
-          aria-expanded="false"
-          aria-haspopup="dialog"
-        >
-          Keyboard shortcuts
-        </button>
-        <button id="copy-summary" class="theme-toggle" type="button" aria-label="Copy report summary to clipboard">Copy summary</button>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">Toggle dark mode</button>
-      </div>
-    </div>
-
-    <section id="overview" class="section card summary-card" data-view-section="simple">
-      <h2>Executive Summary</h2>
-      <p>${overviewCopy}</p>
-      <div class="status-chip-row">
-        ${statusChipsMarkup}
-      </div>
-      <div class="summary-points">
-        ${summaryPointsMarkup}
-      </div>
+    </aside>
+    <main>
+    <section id="overview" class="overview" tabindex="-1" data-view-section="simple">
+      <h1 class="target">${headerTargetMarkup}</h1>
+      <p class="run-meta"><span class="verdict ${view.overallStatus}">${verdict}</span>
+        <time data-iso="${escapeHtml(view.startedAt)}" datetime="${escapeHtml(view.startedAt)}">${escapeHtml(view.startedAt)}</time>
+        <span>${formatNumber(view.durationMs / 1000, 2)} s</span>
+      </p>
+      <h2>Check results</h2>
+      <table class="checks" aria-label="Check results">
+        <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Evidence</th></tr></thead>
+        <tbody>${checkRows}</tbody>
+      </table>
     </section>
-
-    <section id="action-plan" class="section card" data-view-section="simple">
-      <h2>Action Plan</h2>
-      <p class="muted">Prioritized remediation guidance based on accessibility, performance, visual, and runtime failures.</p>
-      ${insightMarkup}
-      ${trendInsightMarkup}
-    </section>
-
+    ${
+      hasFindings
+        ? `<section id="action-plan" class="section" data-view-section="simple">
+      <h2>Findings</h2>${insightMarkup}${trendInsightMarkup}
+    </section>`
+        : ""
+    }
     ${targetCoverageSection}
 
-    <div class="grid">
-      <div class="card">
-        <h3>Overall</h3>
-        <strong>${statusPill(view.overallStatus)}</strong>
-      </div>
-      <div class="card">
-        <h3>Accessibility</h3>
-        <strong>${statusPill(view.steps.a11y)}</strong>
-      </div>
-      <div class="card">
-        <h3>Performance</h3>
-        <strong>${statusPill(view.steps.perf)}</strong>
-      </div>
-      <div class="card">
-        <h3>Visual</h3>
-        <strong>${statusPill(view.steps.visual)}</strong>
-      </div>
-    </div>
-
+    <div class="measurements">
     <section id="category-scores" class="section" data-view-section="simple">
-      <h2>Category Scores</h2>
-      <details class="info-panel">
-        <summary>More info</summary>
-        <p>Category scores come from Lighthouse (0-100). Simple view surfaces quick quality posture, detailed view adds diagnostics and opportunities.</p>
-      </details>
-      ${primaryDetailNote}
-      <div class="scores-layout">
-        <div class="scores-radar card">
-          ${radarChartMarkup}
-        </div>
-        <div class="scores-gauges">
-          <div class="grid">
-            ${gaugeMarkup}
-          </div>
-        </div>
-      </div>
-      <div class="gauge-details">
-        ${gaugeDetailsMarkup}
-      </div>
+      <h2>Lighthouse scores</h2>
+      <table class="score-list"><thead><tr><th scope="col">Category</th><th scope="col">Score / 100</th></tr></thead><tbody>${scoreMarkup}</tbody></table>
+      ${gaugeDetailsMarkup}
     </section>
 
     <section id="core-web-vitals" class="section" data-view-section="simple">
-      <h2>Lighthouse Performance Timings</h2>
-      <details class="info-panel">
-        <summary>More info</summary>
-        <p>Thresholds use Lighthouse and Web Vitals guidance. Unavailable metrics render as explicit missing data rather than pretending the run captured them.</p>
-      </details>
-      ${vitalsSummaryMarkup}
-      <div class="grid">
-        ${vitalsMarkup}
-      </div>
+      <h2>Lab timings</h2>
+      <table class="timings">
+        <caption class="sr-only">Lighthouse lab measurements and reference thresholds. The performance score breakdown lists the configured budget results.</caption>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Good limit</th><th scope="col">Rating</th></tr></thead>
+        <tbody>${vitalsMarkup}</tbody>
+      </table>
     </section>
 
+    </div>
     <section id="playwright-captures" class="section" data-view-section="simple">
-      <h2>Captured Playwright Screenshots</h2>
-      <details class="info-panel">
-        <summary>More info</summary>
-        <p>This gallery includes deterministic Playwright captures. Enable high-volume mode in config to include many viewport captures per path.</p>
-      </details>
+      <h2>Screenshots</h2>
       <div class="capture-gallery">
         ${screenshotCardsVisible}
       </div>
@@ -2660,7 +1181,7 @@ export function renderReportTemplate(
     </div>
 
     <div id="accessibility-violations" class="section card" data-view-section="detailed">
-      <h2>Accessibility Violations</h2>
+      <h2>Accessibility violations</h2>
       ${
         a11y?.metadata
           ? `<p class="muted">
@@ -2682,8 +1203,8 @@ export function renderReportTemplate(
     </div>
 
     <div id="lighthouse-opportunities" class="section card" data-view-section="detailed">
-      <h2>Lighthouse Opportunities</h2>
-      <table>
+      <h2>Lighthouse opportunities</h2>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Lighthouse opportunities"><table>
         <thead>
           <tr>
             <th scope="col">Opportunity</th>
@@ -2696,11 +1217,11 @@ export function renderReportTemplate(
         <tbody>
           ${opportunityRows}
         </tbody>
-      </table>
+      </table></div>
     </div>
 
     <section id="visual-comparisons" class="section" data-view-section="detailed">
-      <h2>Baseline, Current, and Diff Screenshots</h2>
+      <h2>Visual comparisons</h2>
       <div class="visual-list">
         ${visualCardsVisible}
       </div>
@@ -2708,10 +1229,10 @@ export function renderReportTemplate(
     </section>
 
     <section id="runtime-errors" class="section card" data-view-section="detailed">
-      <h2>Console and JavaScript Errors</h2>
+      <h2>Runtime errors</h2>
       ${
         diagnostics.available
-          ? `<p class="muted">Counts and entries are rendered from summary diagnostics fields when present.</p>`
+          ? ""
           : `<p class="muted">No console or runtime error diagnostics were provided in summary data.</p>`
       }
       <div class="diagnostic-grid">
@@ -2749,7 +1270,7 @@ export function renderReportTemplate(
     </section>
 
     <section id="resource-breakdown" class="section card" data-view-section="detailed">
-      <h2>Resource Breakdown</h2>
+      <h2>Network resources</h2>
       ${
         resources.available
           ? `<p class="muted">
@@ -2760,8 +1281,8 @@ export function renderReportTemplate(
           : `<p class="muted">Resource-level transfer data was not provided in summary data.</p>`
       }
       ${
-        resources.available
-          ? `<div class="resource-legend">${resourceLegend}</div><div class="resource-stack" role="img" aria-label="Resource transfer size breakdown">${resourceBar}</div>`
+        resources.available && resourceTotal > 0
+          ? `<div class="resource-legend" aria-hidden="true">${resourceLegend}</div><div class="resource-stack" aria-hidden="true">${resourceBar}</div>`
           : ""
       }
       <table>
@@ -2778,12 +1299,13 @@ export function renderReportTemplate(
         </tbody>
       </table>
     </section>
+    </main>
   </div>
   <div id="image-lightbox" class="lightbox" hidden aria-hidden="true">
     <div class="lightbox-backdrop" data-lightbox-close="true"></div>
     <div class="lightbox-dialog" role="dialog" aria-modal="true" aria-label="Image preview">
       <button id="lightbox-close" class="lightbox-close" type="button" data-lightbox-close="true">Close</button>
-      <img id="lightbox-image" class="lightbox-image" src="" alt="" />
+      <img id="lightbox-image" class="lightbox-image" alt="" />
       <div id="lightbox-caption" class="lightbox-caption"></div>
     </div>
   </div>
@@ -2794,10 +1316,10 @@ export function renderReportTemplate(
       <h2 style="margin:0 0 16px;font-size:18px;">Keyboard Shortcuts</h2>
       <table>
         <tbody>
-          <tr><th scope="row"><kbd>?</kbd></th><td>Show this help</td></tr>
+          <tr><th scope="row"><kbd>?</kbd></th><td>Show shortcuts</td></tr>
           <tr><th scope="row"><kbd>t</kbd></th><td>Toggle dark / light mode</td></tr>
-          <tr><th scope="row"><kbd>s</kbd></th><td>Switch to simple view</td></tr>
-          <tr><th scope="row"><kbd>d</kbd></th><td>Switch to detailed view</td></tr>
+          <tr><th scope="row"><kbd>s</kbd></th><td>Show summary</td></tr>
+          <tr><th scope="row"><kbd>d</kbd></th><td>Show diagnostics</td></tr>
           <tr><th scope="row"><kbd>c</kbd></th><td>Copy report summary</td></tr>
           <tr><th scope="row"><kbd>Esc</kbd></th><td>Close overlays</td></tr>
         </tbody>
@@ -2805,6 +1327,7 @@ export function renderReportTemplate(
     </div>
   </div>
   <script>
+    ${visual?.results.some((result) => result.baselinePath && result.currentPath) ? comparisonScript : ""}
     (() => {
       const themeKey = "wqg-theme";
       const viewKey = "wqg-view";
@@ -2813,7 +1336,7 @@ export function renderReportTemplate(
       const shortcutsButton = document.getElementById("shortcuts-toggle");
       const copyButton = document.getElementById("copy-summary");
       const viewButtons = Array.from(document.querySelectorAll("[data-view-mode]"));
-      const gaugeButtons = Array.from(document.querySelectorAll(".gauge-trigger"));
+      const gaugeButtons = Array.from(document.querySelectorAll("[data-gauge-key]"));
       const gaugePanels = Array.from(document.querySelectorAll(".gauge-detail"));
       const zoomTriggers = Array.from(document.querySelectorAll(".zoom-trigger"));
       const lightbox = document.getElementById("image-lightbox");
@@ -2845,7 +1368,13 @@ export function renderReportTemplate(
         });
       };
 
-      const storedTheme = localStorage.getItem(themeKey);
+      const readPreference = (key) => {
+        try { return localStorage.getItem(key); } catch { return null; }
+      };
+      const savePreference = (key, value) => {
+        try { localStorage.setItem(key, value); } catch { return; }
+      };
+      const storedTheme = readPreference(themeKey);
       const preferredDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       const initialTheme =
         storedTheme === "dark" || storedTheme === "light"
@@ -2855,15 +1384,64 @@ export function renderReportTemplate(
             : "light";
       applyTheme(initialTheme);
 
-      const storedView = localStorage.getItem(viewKey);
-      const initialView = storedView === "simple" || storedView === "detailed" ? storedView : "detailed";
+      const storedView = readPreference(viewKey);
+      const initialView = storedView === "simple" || storedView === "detailed" ? storedView : "simple";
       applyView(initialView);
+      const revealSection = (target) => {
+        if (!target) return;
+        if (target.closest('[data-view-section="detailed"]')) applyView("detailed");
+        target.tabIndex = -1;
+        target.focus({preventScroll: true});
+        target.scrollIntoView();
+      };
+      const revealHash = () => revealSection(document.getElementById(location.hash.slice(1)));
+      revealHash();
+      window.addEventListener("hashchange", revealHash);
+      document.querySelectorAll(".checks a").forEach(link =>
+        link.addEventListener("click", () => revealSection(document.getElementById(link.hash.slice(1))))
+      );
+      const bar = document.querySelector(".report-bar");
+      const sidebar = document.getElementById("report-sections");
+      const navButton = document.getElementById("mobile-sections");
+      const setNavigation = (open) => {
+        sidebar.toggleAttribute("data-open", open);
+        navButton.setAttribute("aria-expanded", String(open));
+      };
+      navButton.addEventListener("click", () => setNavigation(!sidebar.hasAttribute("data-open")));
+      sidebar.querySelectorAll("a").forEach((link) => {
+        link.addEventListener("click", () => {
+          setNavigation(false);
+          const section = document.getElementById(link.hash.slice(1));
+          if (section) { section.tabIndex = -1; section.focus({preventScroll: true}); }
+        });
+      });
+      const trackHeader = () => bar.toggleAttribute("data-scrolled", window.scrollY > 12);
+      trackHeader();
+      window.addEventListener("scroll", trackHeader, {passive: true});
+      document.addEventListener("click", event => {
+        if (!sidebar.contains(event.target) && !navButton.contains(event.target)) setNavigation(false);
+        const menu = bar.querySelector(".menu[open]");
+        if (menu && !menu.contains(event.target)) menu.open = false;
+      });
+      const sectionLinks = new Map(Array.from(sidebar.querySelectorAll("a"), link => [link.hash.slice(1), link]));
+      const updateSection = () => {
+        const visible = Array.from(sectionLinks.keys(), id => document.getElementById(id))
+          .filter(section => section?.getClientRects().length && section.getBoundingClientRect().top <= 140);
+        const current = visible[visible.length - 1]?.id ?? "overview";
+        sectionLinks.forEach((link, id) => {
+          if (id === current) link.setAttribute("aria-current", "location");
+          else link.removeAttribute("aria-current");
+        });
+      };
+      const sectionObserver = new IntersectionObserver(updateSection, { rootMargin: "-65px 0px -60% 0px" });
+      sectionLinks.forEach((link, id) => sectionObserver.observe(document.getElementById(id)));
+      updateSection();
 
       themeButton.addEventListener("click", () => {
         const isDark = root.getAttribute("data-theme") === "dark";
         const next = isDark ? "light" : "dark";
         applyTheme(next);
-        localStorage.setItem(themeKey, next);
+        savePreference(themeKey, next);
       });
 
       viewButtons.forEach((button) => {
@@ -2871,7 +1449,12 @@ export function renderReportTemplate(
           const mode = button.getAttribute("data-view-mode");
           if (!mode) return;
           applyView(mode);
-          localStorage.setItem(viewKey, mode);
+          updateSection();
+          savePreference(viewKey, mode);
+          if (sidebar.hasAttribute("data-open")) {
+            setNavigation(false);
+            navButton.focus();
+          }
         });
       });
 
@@ -2884,7 +1467,7 @@ export function renderReportTemplate(
           panel.hidden = !isTarget;
           if (isTarget) {
             activeFound = true;
-            panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            panel.scrollIntoView({ block: "nearest", behavior: "auto" });
           }
         });
 
@@ -2914,10 +1497,10 @@ export function renderReportTemplate(
 
       /* ---- Image lightbox ---- */
       const closeLightbox = () => {
-        if (!lightbox || !lightboxImage || !lightboxCaption) return;
+        if (!lightbox || !lightboxImage || !lightboxCaption || lightbox.hidden) return;
         lightbox.setAttribute("hidden", "true");
         lightbox.setAttribute("aria-hidden", "true");
-        lightboxImage.setAttribute("src", "");
+        lightboxImage.removeAttribute("src");
         lightboxImage.setAttribute("alt", "");
         lightboxCaption.textContent = "";
         if (lastFocused && typeof lastFocused.focus === "function") {
@@ -2975,7 +1558,7 @@ export function renderReportTemplate(
           el.textContent = d.toLocaleDateString("en-US", {
             year: "numeric", month: "short", day: "numeric"
           }) + " at " + d.toLocaleTimeString("en-US", {
-            hour: "numeric", minute: "2-digit", hour12: true
+            hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short"
           });
         } catch (_) { /* keep raw ISO fallback */ }
       });
@@ -2983,24 +1566,20 @@ export function renderReportTemplate(
       /* ---- Copy summary ---- */
       if (copyButton) {
         copyButton.addEventListener("click", () => {
-          const gauges = Array.from(document.querySelectorAll(".gauge-card"));
-          const scores = gauges.map((g) => {
-            const h3 = g.querySelector("h3");
-            const val = g.querySelector(".gauge-value strong");
-            return (h3 ? h3.textContent : "?") + ": " + (val ? val.textContent : "n/a") + "/100";
-          }).join(" | ");
-          const statusEl = document.querySelector(".status-chip");
-          const urlEl = document.querySelector(".meta");
-          const text = "Web Quality Gatekeeper Report\\n" +
-            (urlEl ? urlEl.textContent.trim() : "") + "\\n" +
-            (statusEl ? statusEl.textContent.trim() : "") + "\\n" +
-            scores;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
+          const scores = Array.from(document.querySelectorAll(".score-button"), (button) =>
+            button.querySelector(".score-label").textContent + ": " + button.closest("tr").querySelector(".grade").textContent
+          );
+          const text = [document.querySelector(".verdict").textContent,
+            document.querySelector(".target").textContent, ...scores].join("\\n");
+          if (!navigator.clipboard?.writeText) {
+            copyButton.textContent = "Copy unavailable";
+            setTimeout(() => { copyButton.textContent = "Copy summary"; }, 2000);
+          } else {
             navigator.clipboard.writeText(text).then(() => {
               copyButton.textContent = "Copied!";
               setTimeout(() => { copyButton.textContent = "Copy summary"; }, 2000);
             }).catch(() => {
-              copyButton.textContent = "Copy failed";
+              copyButton.textContent = "Copy unavailable";
               setTimeout(() => { copyButton.textContent = "Copy summary"; }, 2000);
             });
           }
@@ -3009,7 +1588,7 @@ export function renderReportTemplate(
 
       /* ---- Keyboard shortcuts ---- */
       const closeShortcuts = () => {
-        if (!shortcutsOverlay) return;
+        if (!shortcutsOverlay || shortcutsOverlay.hidden) return;
         shortcutsOverlay.setAttribute("hidden", "true");
         shortcutsOverlay.setAttribute("aria-hidden", "true");
         if (shortcutsButton) shortcutsButton.setAttribute("aria-expanded", "false");
@@ -3052,9 +1631,22 @@ export function renderReportTemplate(
       window.addEventListener("keydown", (event) => {
         if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
         if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const openDialog = document.querySelector('.lightbox:not([hidden])');
+        if (openDialog && event.key === "Tab") {
+          event.preventDefault();
+          openDialog.querySelector("button").focus();
+          return;
+        }
+        if (openDialog && event.key !== "Escape" && event.key !== "?") return;
+        if (openDialog === lightbox && event.key === "?") return;
         switch (event.key) {
           case "Escape":
-            closeAllOverlays();
+            if (openDialog) closeAllOverlays();
+            else if (sidebar.hasAttribute("data-open")) { setNavigation(false); navButton.focus(); }
+            else {
+              const menu = document.querySelector(".menu[open]");
+              if (menu) { menu.open = false; menu.querySelector("summary").focus(); }
+            }
             break;
           case "?":
             if (!shortcutsOverlay) break;

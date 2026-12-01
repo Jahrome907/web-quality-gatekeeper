@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Use packaged defaults in projects without a local config and preserve policy overrides in linked package installs.
+- Install full Chromium for Lighthouse when a GitHub Actions runner has no system Chrome.
+- Report overlapping output and baseline or history paths in `wqg doctor`.
+- Recognize Windows Chrome installations when `CHROME_PATH` uses forward slashes.
+- Update transitive glob and minimatch dependencies to patched versions.
+- Update the development dependency cross-spawn to fix its Windows command-handling advisory.
+
+### Changed
+
+- The default screenshot follows the audited URL. To keep an existing homepage comparison, see the [v6 upgrade guide](https://github.com/Jahrome907/web-quality-gatekeeper/blob/v6.0.0/docs/migrations/v6.md).
+- HTML reports link to per-page evidence and distinguish non-blocking findings from passing checks.
+- Pixelmatch 8 uses a new color metric. Keep your baseline images and review any changes in mismatch counts before adjusting visual thresholds.
+
 ## [5.0.2] - 2026-10-29
 
 ### Fixed
@@ -454,12 +469,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI workflow with PR comment posting
 - Dependabot configuration for automated dependency updates
 
-[3.0.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v0.3.0...v3.0.0
-[0.3.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/Jahrome907/web-quality-gatekeeper/releases/tag/v0.1.0
-[3.1.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.0.0...v3.1.0
-[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.4...HEAD
+[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.2...HEAD
+[5.0.2]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.1...v5.0.2
+[5.0.1]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.0...v5.0.1
+[5.0.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v4.0.0...v5.0.0
+[4.0.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.7...v4.0.0
+[3.2.7]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.6...v3.2.7
+[3.2.6]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.5...v3.2.6
+[3.2.5]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.4...v3.2.5
 [3.2.4]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.3...v3.2.4
 [3.2.3]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.1...v3.2.2
@@ -468,5 +485,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [3.1.6]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.1.5...v3.1.6
 [3.1.5]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.1.4...v3.1.5
 [3.1.4]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.1.3...v3.1.4
-[3.1.2]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.1.1...v3.1.2
 [3.1.3]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.1.2...v3.1.3
+[3.1.2]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.1.1...v3.1.2
+[3.1.1]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.1.0...v3.1.1
+[3.1.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.0.0...v3.1.0
+[3.0.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v0.3.0...v3.0.0
+[0.3.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Jahrome907/web-quality-gatekeeper/releases/tag/v0.1.0

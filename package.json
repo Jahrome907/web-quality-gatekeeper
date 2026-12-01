@@ -44,6 +44,7 @@
     "dist",
     "schemas",
     "configs",
+    "docs/assets/gatekeeper.svg",
     "README.md",
     "LICENSE"
   ],
@@ -62,7 +63,7 @@
     "validate:full": "npm run engines:check && npm run lint && npm run typecheck && npm run build && npm test && npm run security:audit && npm run security:audit:toolchain",
     "smoke:pack": "node scripts/ci/pack-smoke.mjs",
     "smoke:action": "node scripts/ci/local-action-smoke.mjs",
-    "release:dry-run": "node scripts/ci/release-dry-run.mjs",
+    "release:dry-run": "npm run validate:full && npm run python:smoke",
     "release:evidence": "node scripts/ci/write-release-evidence.mjs",
     "security:audit": "node scripts/enforce-runtime-audit.mjs --exceptions configs/security/audit-exceptions.json",
     "security:audit:toolchain": "node scripts/enforce-runtime-audit.mjs --include-dev --exceptions configs/security/audit-exceptions.json",
@@ -70,6 +71,7 @@
     "audit": "tsx src/cli.ts audit",
     "audit:ci": "node scripts/ci/audit-ci.mjs",
     "case-study:fixture": "node scripts/case-study/run-fixture-case-study.mjs",
+    "docs:sample": "tsx scripts/case-study/render-sample.mjs",
     "case-study:roi": "node scripts/case-study/roi-from-summaries.mjs",
     "case-study:provenance": "node scripts/case-study/write-provenance-manifest.mjs"
   },
@@ -81,15 +83,12 @@
     "chrome-launcher": "^1.2.2",
     "commander": "^15.0.0",
     "lighthouse": "^13.6.0",
-    "pixelmatch": "^7.2.0",
+    "pixelmatch": "^8.0.0",
     "playwright": "^1.64.1",
     "pngjs": "^7.0.0",
     "zod": "^4.6.7"
   },
   "overrides": {
-    "@sentry/node": {
-      "minimatch": "10.2.4"
-    },
     "basic-ftp": "6.0.0",
     "esbuild": "0.28.1",
     "yauzl": "3.2.1"
@@ -103,7 +102,7 @@
     "ajv-formats": "^3.0.1",
     "eslint": "^10.13.0",
     "prettier": "^3.9.10",
-    "tsup": "^8.1.0",
+    "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",

@@ -13,15 +13,11 @@ npm run build
 
 On Linux hosts that need browser system dependencies, use `npx playwright install --with-deps chromium`.
 
-Run a local audit with:
+Run the audit against the included fixture and open `artifacts/case-study/fixture/artifacts/report.html`.
 
 ```bash
-npm run audit -- https://example.com --set-baseline
-npm run audit -- https://example.com
+npm run case-study:fixture
 ```
-
-The first command explicitly creates visual baselines. Review the images before
-using them for comparison; ordinary audits fail when a required baseline is missing.
 
 ## Choose the narrowest validation
 
@@ -34,9 +30,11 @@ npm run contracts:check
 
 For docs and examples:
 
+Run `npm run docs:sample` after changing the report layout to rebuild the public example and its screenshot from the recorded fixture.
+
 ```bash
-npx prettier --check README.md CONTRIBUTING.md docs
-npx vitest run tests/maintainer.docs.test.ts
+npx prettier --check README.md CONTRIBUTING.md "docs/**/*.md"
+npx vitest run tests/maintainer.docs.test.ts tests/docs.proof.test.ts
 ```
 
 Use the relevant smoke check when a change crosses a distribution boundary:

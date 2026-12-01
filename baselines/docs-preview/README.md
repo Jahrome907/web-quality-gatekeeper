@@ -3,13 +3,14 @@
 This image covers the documentation page at `http://127.0.0.1:4173/` with
 `configs/docs-preview.ci.json`: 1280 x 720 viewport, light theme, full-page capture.
 
-Captured on Ubuntu with system Chrome from source
-`71d4be03346ee0cf0e9b2d061443fe3fc7bccb2a` in
-[run 34803745916](https://github.com/Jahrome907/web-quality-gatekeeper/actions/runs/34803745916).
-The old, current, and diff images were reviewed: differences match the v5 examples,
-migration copy, and 24px text reflow; layout and image loading remain intact. The checksum identifies
-the unmodified CI capture.
+Captured on Ubuntu with system Chrome from
+`37ff2bc346c96870ab6700d2e7d25539ffba9f4a` in
+[run 46718320295](https://github.com/Jahrome907/web-quality-gatekeeper/actions/runs/46718320295).
+The reviewed image shows the install commands, screenshot comparison, setup examples,
+and report preview.
 
-For intentional page changes, review the CI current and diff images before
-updating this baseline. Keep the Linux capture environment consistent; platform
-fonts can differ. Never refresh it solely to clear a failing comparison.
+When the screenshot changes, download `docs-baseline-review` from the Quality Gate run.
+CI renders the committed public page offline and checks that its PNG matches the audit
+screenshot byte for byte. Only the public render is uploaded.
+Compare it with `home.png`, review the differences, then update the image, manifest
+checksum, and capture reference together. Use the Ubuntu capture throughout.
