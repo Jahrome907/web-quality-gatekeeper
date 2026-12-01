@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-01
+
 ### Fixed
 
 - Use packaged defaults in projects without a local config and preserve policy overrides in linked package installs.
@@ -469,7 +471,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI workflow with PR comment posting
 - Dependabot configuration for automated dependency updates
 
-[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.2...HEAD
+[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v6.0.0...HEAD
+[6.0.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.2...v6.0.0
 [5.0.2]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.1...v5.0.2
 [5.0.1]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v4.0.0...v5.0.0
