@@ -87,9 +87,6 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "@sentry/node": {
-      "minimatch": "10.2.4"
-    },
     "basic-ftp": "6.0.0",
     "esbuild": "0.28.1",
     "yauzl": "3.2.1"
