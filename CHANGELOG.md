@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.3] - 2026-12-01
+
 ### Security
 
 - Update the Action's locked `ws` dependency to 8.23.1. If `npm ls ws` shows an 8.x version below 8.23.0, run `npm update ws` and commit the updated lockfile.
@@ -464,7 +466,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.2.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Jahrome907/web-quality-gatekeeper/releases/tag/v0.1.0
 [3.1.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.0.0...v3.1.0
-[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.4...HEAD
+[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.3...release/5.x
+[5.0.3]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.2...v5.0.3
 [3.2.4]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.3...v3.2.4
 [3.2.3]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v3.2.1...v3.2.2

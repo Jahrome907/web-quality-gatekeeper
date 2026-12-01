@@ -63,7 +63,7 @@ Workflow and release-sensitive changes must preserve the rules in [the workflow 
 
 ## Pull requests
 
-Use one short-lived branch per focused change, based on `main`. Keep `main`
+Use a short-lived branch based on `main`, or `release/5.x` for a v5 backport. Keep `main`
 releasable; do not combine unrelated features in a long-lived development branch.
 When a change depends on an unmerged PR, branch from that PR and name the dependency
 in the description. After its parent merges, rebase the dependent changes onto
@@ -94,6 +94,11 @@ Prepare a version and changelog only after the included PRs are reviewed and
 integrated. Run `npm run release:dry-run` on that candidate, then publish the exact
 validated commit through the existing tag/Release and npm workflows. Do not use a
 release or deployment as a substitute for candidate validation.
+
+Target v5 security backports at `release/5.x`. It uses the same required checks
+as `main`. Sign the current tip of the matching branch. A v5 patch updates the
+`v5` Action tag. Once v6 is the latest stable version, subsequent v5 patches
+publish on npm under `maintenance-v5` and keep v6 as the default on GitHub and npm.
 
 Create version tags with `git tag -s`, using a GPG or SSH signing key registered
 with your GitHub account. For the approved version and commit:

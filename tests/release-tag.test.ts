@@ -1,9 +1,59 @@
 import { describe, expect, it, vi } from "vitest";
 import { verifyReleaseTag } from "../scripts/ci/verify-release-tag.mjs";
+import { releaseChannel, verifyReleaseBranch } from "../scripts/ci/release-policy.mjs";
 
 const commit = "a".repeat(40);
 const tagSha = "b".repeat(40);
 const otherSha = "c".repeat(40);
+
+describe("release branch and channel", () => {
+  it.each([
+    ["v5.0.3", "release/5.x"],
+    ["v6.0.0", "main"]
+  ])("binds %s to %s", (tag, branch) => {
+    const api = vi.fn().mockReturnValue({ name: branch, protected: true, commit: { sha: commit } });
+    verifyReleaseBranch({ repository: "owner/project", tag, commit, api });
+    expect(api).toHaveBeenCalledWith(`repos/owner/project/branches/${encodeURIComponent(branch)}`);
+  });
+
+  it("rejects an unprotected branch or a tag behind the release tip", () => {
+    const source = { name: "release/5.x", protected: false, commit: { sha: commit } };
+    const input = { repository: "owner/project", tag: "v5.0.3", commit, api: () => source };
+    expect(() => verifyReleaseBranch(input)).toThrow("must be protected");
+    source.protected = true;
+    source.commit.sha = otherSha;
+    expect(() => verifyReleaseBranch(input)).toThrow("current release/5.x commit");
+  });
+
+  it("allows npm backfill only when the signed commit is an ancestor of its release branch", () => {
+    const source = { name: "release/5.x", protected: true, commit: { sha: otherSha } };
+    const comparison = { status: "ahead", merge_base_commit: { sha: commit } };
+    const api = (endpoint: string) =>
+      endpoint.endsWith(`/compare/${commit}...${otherSha}`) ? comparison : source;
+    const input = { repository: "owner/project", tag: "v5.0.3", commit, allowAncestor: true, api };
+    verifyReleaseBranch(input);
+    comparison.status = "diverged";
+    expect(() => verifyReleaseBranch(input)).toThrow("reachable from release/5.x");
+  });
+
+  it.each([
+    ["v5.0.3", "5.0.2", "latest"],
+    ["v5.0.4", "v6.0.0", "maintenance-v5"],
+    ["v6.0.10+build-a", "6.0.9", "latest"],
+    ["v6.1.0-beta.1", "6.0.0", "next"]
+  ])("publishes %s against %s on %s", (tag, latest, channel) => {
+    expect(releaseChannel(tag, latest)).toBe(channel);
+  });
+
+  it("keeps delayed npm backfills from moving an existing dist-tag backward", () => {
+    const tags = { latest: "6.0.0", "maintenance-v5": "5.0.5", next: "6.1.0-rc.10" };
+    expect(() => releaseChannel("v5.0.4", tags.latest, tags)).toThrow("maintenance-v5 backward");
+    expect(() => releaseChannel("v5.1.0-beta.1", tags.latest, tags)).toThrow("next backward");
+    expect(() => releaseChannel("v6.1.0-rc.2", tags.latest, tags)).toThrow("next backward");
+    expect(releaseChannel("v6.1.0-rc.11", tags.latest, tags)).toBe("next");
+    expect(releaseChannel("v5.0.6", tags.latest, tags)).toBe("maintenance-v5");
+  });
+});
 
 function fixture() {
   const ref = { object: { type: "tag", sha: tagSha } };
