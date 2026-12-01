@@ -22,23 +22,52 @@ export function verifyReleaseBranch({ repository, tag, commit, allowAncestor = f
 }
 
 function parseVersion(version) {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(version);
+  const match =
+    /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(
+      version
+    );
   if (!match) throw new Error(`Invalid release version: ${version}`);
-  return { core: match.slice(1, 4).map(BigInt), prerelease: Boolean(match[4]) };
+  const prerelease = match[4]?.split(".").map((part) => {
+    if (/^0\d+$/.test(part)) throw new Error(`Invalid prerelease version: ${version}`);
+    return /^\d+$/.test(part) ? BigInt(part) : part;
+  });
+  return { core: match.slice(1, 4).map(BigInt), prerelease };
 }
 
-export function releaseChannel(tag, latest) {
+function compareParts(left, right) {
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] === right[i]) continue;
+    if (typeof left[i] !== typeof right[i]) return typeof left[i] === "bigint" ? -1 : 1;
+    return left[i] < right[i] ? -1 : 1;
+  }
+  return left.length - right.length;
+}
+
+function compareVersions(left, right) {
+  const core = compareParts(left.core, right.core);
+  if (core) return core;
+  if (!left.prerelease) return right.prerelease ? 1 : 0;
+  if (!right.prerelease) return -1;
+  return compareParts(left.prerelease, right.prerelease);
+}
+
+export function releaseChannel(tag, latest, distTags = {}) {
   const candidate = parseVersion(tag);
-  if (candidate.prerelease) return "next";
   const current = parseVersion(latest);
   if (current.prerelease) throw new Error(`Expected a stable latest release, received ${latest}.`);
-  for (let i = 0; i < candidate.core.length; i++) {
-    if (candidate.core[i] > current.core[i]) return "latest";
-    if (candidate.core[i] < current.core[i]) return `maintenance-v${candidate.core[0]}`;
+  let channel = "latest";
+  if (candidate.prerelease) channel = "next";
+  else if (compareVersions(candidate, current) < 0) channel = `maintenance-v${candidate.core[0]}`;
+  const destination = distTags[channel];
+  if (destination && compareVersions(candidate, parseVersion(destination)) < 0) {
+    throw new Error(`Refusing to move npm ${channel} backward from ${destination} to ${tag}.`);
   }
-  return "latest";
+  return channel;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.stdout.write(releaseChannel(process.argv[2], process.argv[3]) + "\n");
+  const [tag, latestOrFlag, registryTags] = process.argv.slice(2);
+  const distTags = latestOrFlag === "--npm" ? JSON.parse(registryTags) : {};
+  const latest = latestOrFlag === "--npm" ? distTags.latest : latestOrFlag;
+  process.stdout.write(releaseChannel(tag, latest, distTags) + "\n");
 }

@@ -215,7 +215,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MAJOR: ${{ needs.validate.outputs.major }}
+          RELEASE_COMMIT: ${{ needs.validate.outputs.release_commit }}
         run: |
-          RELEASE_COMMIT="$(git rev-list -n 1 "${GITHUB_REF_NAME}^{commit}")"
           git tag -f "$MAJOR" "$RELEASE_COMMIT"
           git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$MAJOR" --force

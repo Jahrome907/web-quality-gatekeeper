@@ -158,7 +158,9 @@ describe("workflow invariants", () => {
     expect(source).toContain('git rev-parse -q --verify "refs/tags/$MAJOR"');
     expect(source).toContain('git tag --points-at "$MAJOR"');
     expect(source).toContain("Refusing to move");
-    expect(source).toContain('RELEASE_COMMIT="$(git rev-list -n 1 "${GITHUB_REF_NAME}^{commit}")"');
+    expect(source.slice(source.indexOf("Update major version tag"))).toContain(
+      "RELEASE_COMMIT: ${{ needs.validate.outputs.release_commit }}"
+    );
     expect(source).toContain('git tag -f "$MAJOR" "$RELEASE_COMMIT"');
     expect(source).toContain('"refs/tags/$MAJOR" --force');
   });
@@ -560,7 +562,7 @@ describe("workflow invariants", () => {
     expect(source).toContain("Publish to npm with trusted publishing");
     expect(source).toContain("group: npm-release-publication");
     expect(source).toContain(
-      'NPM_DIST_TAG="$(node scripts/ci/release-policy.mjs "$RELEASE_TAG" "$CURRENT_LATEST")"'
+      'NPM_DIST_TAG="$(node scripts/ci/release-policy.mjs "$RELEASE_TAG" --npm "$DIST_TAGS")"'
     );
     expect(source).toContain("tarballs=(./npm-package/*.tgz)");
     expect(source).toContain("Expected exactly one packed npm tarball, found ${#tarballs[@]}.");
