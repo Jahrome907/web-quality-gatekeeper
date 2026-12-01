@@ -156,43 +156,56 @@ describe("local composite action smoke", () => {
       await rm(chromePath, { recursive: true, force: true });
     }
   }, 30000);
-  it("exports browser executables discovered from PATH", async () => {
-    if (process.platform === "win32") {
-      return;
-    }
-
-    const binDir = await mkdtemp(path.join(tmpdir(), "wqg-action-path-browser-"));
-    const githubEnvPath = path.join(binDir, "github-env");
-    const executablePath = path.join(binDir, "google-chrome");
-    try {
-      await writeFile(executablePath, "#!/bin/sh\necho Chromium 120.0.0.0\n", "utf8");
-      await chmod(executablePath, 0o755);
-      await writeFile(githubEnvPath, "", "utf8");
-
+  it.runIf(process.platform === "win32" && Boolean(ACTION_CHROME_PATH))(
+    "preserves a configured Windows browser path with forward slashes",
+    async () => {
+      const chromePath = ACTION_CHROME_PATH.replaceAll("\\", "/");
       const { stdout } = await execFileAsync(
-        "node",
+        process.execPath,
         [path.join(ROOT, "scripts", "ci", "resolve-chrome-path.mjs")],
-        {
-          cwd: ROOT,
-          encoding: "utf8",
-          timeout: 30000,
-          env: {
-            ...process.env,
-            NO_COLOR: "1",
-            CHROME_PATH: "",
-            GITHUB_ENV: githubEnvPath,
-            PATH: binDir + path.delimiter + (process.env.PATH ?? "")
-          }
-        }
+        { cwd: ROOT, env: { ...process.env, CHROME_PATH: chromePath, GITHUB_ENV: "" } }
       );
-      const githubEnv = await readFile(githubEnvPath, "utf8");
-
-      expect(stdout).toContain(executablePath);
-      expect(githubEnv).toContain(`CHROME_PATH=${executablePath}`);
-    } finally {
-      await rm(binDir, { recursive: true, force: true });
+      expect(stdout.trim()).toBe(chromePath);
     }
-  }, 30000);
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "exports Chrome from PATH",
+    async () => {
+      const binDir = await mkdtemp(path.join(tmpdir(), "wqg-action-path-browser-"));
+      const githubEnvPath = path.join(binDir, "github-env");
+      const executablePath = path.join(binDir, "google-chrome");
+      try {
+        await writeFile(executablePath, "#!/bin/sh\necho Chromium 120.0.0.0\n", "utf8");
+        await chmod(executablePath, 0o755);
+        await writeFile(githubEnvPath, "", "utf8");
+
+        const { stdout } = await execFileAsync(
+          "node",
+          [path.join(ROOT, "scripts", "ci", "resolve-chrome-path.mjs")],
+          {
+            cwd: ROOT,
+            encoding: "utf8",
+            timeout: 30000,
+            env: {
+              ...process.env,
+              NO_COLOR: "1",
+              CHROME_PATH: "",
+              GITHUB_ENV: githubEnvPath,
+              PATH: binDir + path.delimiter + (process.env.PATH ?? "")
+            }
+          }
+        );
+        const githubEnv = await readFile(githubEnvPath, "utf8");
+
+        expect(stdout).toContain(executablePath);
+        expect(githubEnv).toContain(`CHROME_PATH=${executablePath}`);
+      } finally {
+        await rm(binDir, { recursive: true, force: true });
+      }
+    },
+    30000
+  );
   it("executes the checked-in action from a workspace consumer context", async () => {
     expect(HAS_ACTION_BROWSER).toBe(true);
 

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Use packaged defaults in projects without a local config and apply the selected policy before project overrides.
 - Report overlapping output and baseline or history paths in `wqg doctor`.
+- Recognize Windows Chrome installations when `CHROME_PATH` uses forward slashes.
 - Update transitive glob and minimatch dependencies to patched versions.
 - Update the development dependency cross-spawn to fix its Windows command-handling advisory.
 

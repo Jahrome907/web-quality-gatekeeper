@@ -1,9 +1,10 @@
 /* global console, process */
 import path from "node:path";
-import { existsSync, statSync } from "node:fs";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, rm, cp, mkdir, readFile } from "node:fs/promises";
 import { assertActionSmoke } from "./assert-action-smoke.mjs";
+import { resolveBrowserExecutablePath } from "../../src/utils/browserExecutable.ts";
 import {
   ROOT,
   cleanupRepoRootNoise,
@@ -109,85 +110,10 @@ function hasActionBash() {
   );
 }
 
-const chromeCandidatesByPlatform = {
-  darwin: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"],
-  linux: [
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium-browser",
-    "/usr/bin/chromium"
-  ],
-  win32: [
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"
-  ]
-};
-
-const pathExecutableNamesByPlatform = {
-  darwin: ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"],
-  linux: ["google-chrome", "google-chrome-stable", "chromium-browser", "chromium"],
-  win32: ["chrome.exe", "msedge.exe", "brave.exe"]
-};
-
-function pathCandidates(names) {
-  const searchPath = process.env.PATH ? process.env.PATH : "";
-  const directories = searchPath.split(path.delimiter).filter(Boolean);
-  return directories.flatMap(function (directory) {
-    return names.map(function (name) {
-      return path.join(directory, name);
-    });
-  });
-}
-const browserVersionPattern =
-  /\b(google chrome|chromium|chrome for testing|microsoft edge|brave browser)\b/i;
-
-const trustedWindowsBrowserPaths = new Set(
-  [
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"
-  ].map((candidate) => candidate.toLowerCase())
-);
-
-function isBrowserExecutableFile(candidate) {
-  try {
-    if (!existsSync(candidate) || !statSync(candidate).isFile()) {
-      return false;
-    }
-    if (process.platform === "win32" && trustedWindowsBrowserPaths.has(candidate.toLowerCase())) {
-      return true;
-    }
-    const output = execFileSync(candidate, ["--version"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 3000,
-      windowsHide: true
-    });
-    return browserVersionPattern.test(output);
-  } catch {
-    return false;
-  }
-}
-
 function resolveChromePath() {
-  if (process.env.CHROME_PATH) {
-    if (isBrowserExecutableFile(process.env.CHROME_PATH)) {
-      return process.env.CHROME_PATH;
-    }
-  }
-
-  const platformCandidates = chromeCandidatesByPlatform[process.platform]
-    ? chromeCandidatesByPlatform[process.platform]
-    : [];
-  const pathExecutableNames = pathExecutableNamesByPlatform[process.platform]
-    ? pathExecutableNamesByPlatform[process.platform]
-    : [];
-  const executableCandidates = pathCandidates(pathExecutableNames);
-  return (
-    executableCandidates.concat(platformCandidates).find(function (candidate) {
-      return isBrowserExecutableFile(candidate);
-    }) || ""
-  );
+  return resolveBrowserExecutablePath(process.env.CHROME_PATH) ?? "";
 }
+
 function hasActionBrowser() {
   const bashCommand = resolveBashCommand();
   if (!bashCommand || !hasActionBash()) {
@@ -386,6 +312,10 @@ async function runLocalActionSmoke() {
       cp(path.join(ROOT, "configs"), path.join(actionRoot, "configs"), { recursive: true }),
       cp(path.join(ROOT, "schemas"), path.join(actionRoot, "schemas"), { recursive: true }),
       cp(path.join(ROOT, "scripts"), path.join(actionRoot, "scripts"), { recursive: true }),
+      cp(
+        path.join(ROOT, "src/utils/browserExecutable.ts"),
+        path.join(actionRoot, "src/utils/browserExecutable.ts")
+      ),
       cp(path.join(ROOT, "package.json"), path.join(actionRoot, "package.json")),
       cp(path.join(ROOT, "action.yml"), path.join(actionRoot, "action.yml"))
     ]);

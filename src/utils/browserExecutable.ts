@@ -45,7 +45,7 @@ export function isBrowserExecutableFile(candidate: string): boolean {
     }
     if (
       process.platform === "win32" &&
-      TRUSTED_WINDOWS_BROWSER_PATHS.has(candidate.toLowerCase())
+      TRUSTED_WINDOWS_BROWSER_PATHS.has(candidate.replaceAll("/", path.sep).toLowerCase())
     ) {
       return true;
     }
