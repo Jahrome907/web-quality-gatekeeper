@@ -14,11 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use packaged defaults in projects without a local config and apply the selected policy before project overrides.
 - Report overlapping output and baseline or history paths in `wqg doctor`.
 - Update transitive glob and minimatch dependencies to patched versions.
+- Update the development dependency cross-spawn to fix its Windows command-handling advisory.
 
 ### Changed
 
 - The default screenshot follows the audited URL. Set its path to `/` to keep comparing the homepage.
 - HTML reports now show the verdict, check results, and Lighthouse scores together. Open Diagnostics for individual errors, opportunities, and image comparisons.
+- Pixelmatch 8 uses a new color metric. Keep your baseline images and review any changes in mismatch counts before adjusting visual thresholds.
 
 ## [5.0.2] - 2026-10-29
 
