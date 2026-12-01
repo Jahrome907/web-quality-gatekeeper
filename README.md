@@ -9,19 +9,19 @@ Web Quality Gatekeeper runs Playwright smoke checks, axe accessibility scans, Li
 
 These instructions cover v5. Check [Releases](https://github.com/Jahrome907/web-quality-gatekeeper/releases) and [npm](https://www.npmjs.com/package/web-quality-gatekeeper) for published versions. For v4, use the [4.0.0 instructions](https://github.com/Jahrome907/web-quality-gatekeeper/blob/v4.0.0/README.md). Read the [v5 migration guide](docs/migrations/v5.md) when upgrading a native visual-diff configuration.
 
-Set up and review visual baselines before enabling the normal gate:
+Run these commands from your project root. Replace the example URL with the page you want to check.
 
 ```bash
 npm install --save-dev web-quality-gatekeeper@^5
 npx playwright install chromium
-npx wqg audit https://your-site.example --set-baseline --baseline-dir .github/web-quality/baselines
-# review the resulting baseline images, then commit them
-npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines
+npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json --baseline-dir .github/web-quality/baselines --set-baseline
 ```
 
-Open `artifacts/report.html` for the results. The first run writes the screenshots and integrity manifest to the baseline directory. Review and commit those files before enabling visual comparison in CI.
+Review and commit the images and manifest in `.github/web-quality/baselines/`. Run the comparison and open `artifacts/report.html`.
 
-With npm release 5.0.2, add `--config node_modules/web-quality-gatekeeper/configs/default.json` to both audit commands if your project has no `configs/default.json`.
+```bash
+npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json --baseline-dir .github/web-quality/baselines
+```
 
 [![Web Quality Gatekeeper report showing audit status and category scores](docs/assets/report-screenshot.png)](https://jahrome907.github.io/web-quality-gatekeeper/proof/fixture-report.html)
 
@@ -62,19 +62,7 @@ The `policy` input is optional; this example uses the Action defaults. The uploa
 
 To intentionally omit visual comparison, set `toggles.visual` to `false` in the configuration. `--no-fail-on-visual` only permits completed visual diffs; it does not bypass a missing baseline.
 
-## Run from source
-
-```bash
-git clone https://github.com/Jahrome907/web-quality-gatekeeper.git
-cd web-quality-gatekeeper
-npm run engines:check
-npm ci
-npx playwright install chromium
-npm run build
-node dist/cli.js audit https://your-site.example --set-baseline --baseline-dir .github/web-quality/baselines
-# review the resulting baseline images, then commit them
-node dist/cli.js audit https://your-site.example --baseline-dir .github/web-quality/baselines
-```
+## Audit output
 
 Audits write results under `artifacts/`, including when a completed check fails its quality gate:
 
@@ -106,7 +94,7 @@ The positional URL is optional when the config supplies `urls`. Common audit opt
 - `--allow-internal-targets`
 - `--no-fail-on-a11y`, `--no-fail-on-perf`, and `--no-fail-on-visual` for completed category results
 
-Without `--config`, the CLI uses your workspace's `configs/default.json` if present, then falls back to the packaged defaults. A policy overrides packaged defaults, and your config overrides the policy. Built-in policies are `marketing`, `docs`, `ecommerce`, and `saas`. Customize their screenshot routes to match your site.
+The CLI reads `configs/default.json` from the workspace when present. The source version falls back to packaged defaults. With `web-quality-gatekeeper@5.0.2`, pass the bundled config explicitly as in the quick start. A policy overrides packaged defaults, and your config overrides the policy. Built-in policies are `marketing`, `docs`, `ecommerce`, and `saas`.
 
 The default screenshot follows the audited URL (`@target`). If you previously audited a subpage against a homepage baseline, set the screenshot path to `/` to keep that comparison, or review a new subpage baseline. Other screenshot paths must start with a single `/`.
 
