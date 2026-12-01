@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Update the Action's locked `ws` dependency to 8.23.1. If `npm ls ws` shows an 8.x version below 8.23.0, run `npm update ws` and commit the updated lockfile.
+- Update `glob`, `minimatch`, and the development dependency `cross-spawn` to patched versions.
+
 ## [5.0.2] - 2026-10-29
 
 ### Fixed
