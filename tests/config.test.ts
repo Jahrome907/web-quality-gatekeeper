@@ -1,11 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { loadConfig } from "../src/config/loadConfig.js";
 
 describe("loadConfig", () => {
+  it("keeps the selected policy when the package is linked into a project", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "wqg-config-link-"));
+    try {
+      const link = path.join(root, "configs");
+      await symlink(
+        path.resolve("configs"),
+        link,
+        process.platform === "win32" ? "junction" : "dir"
+      );
+      const options = { policy: "docs" };
+      expect(await loadConfig(path.join(link, "default.json"), options)).toEqual(
+        await loadConfig("configs/default.json", options)
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("uses the package version and audited URL in the default config", async () => {
     const config = await loadConfig("configs/default.json");
     const { version } = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8"));

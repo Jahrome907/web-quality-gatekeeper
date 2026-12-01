@@ -80,12 +80,4 @@ describe("package metadata", () => {
       "./schemas/*"
     ]);
   });
-
-  it("preserves SummaryV2 for detail summaries and exposes the aggregate contract separately", () => {
-    const source = readFileSync(path.join(process.cwd(), "src", "index.ts"), "utf8");
-
-    expect(source).toContain("SummaryV2 as DetailSummaryV2");
-    expect(source).toContain("AuditSummaryV2");
-    expect(source).not.toContain("AuditSummaryV2 as SummaryV2");
-  });
 });

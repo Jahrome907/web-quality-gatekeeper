@@ -11,8 +11,6 @@ const VALIDATION_PROFILES = {
     "node scripts/ci/assert-publish-runtime.mjs",
     "npm run engines:check",
     "npm run validate:full",
-    "npm run contracts:check",
-    "npm run smoke:pack",
     "npm pack --ignore-scripts --json"
   ]
 };

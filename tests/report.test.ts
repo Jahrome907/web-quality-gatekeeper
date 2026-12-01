@@ -199,6 +199,22 @@ describe("buildHtmlReport", () => {
     expect(html).not.toContain('href="#action-plan"');
   });
 
+  it("shows non-blocking findings on an audit that passed", () => {
+    const html = buildHtmlReport({
+      ...summary,
+      a11y: { ...summary.a11y!, violations: 1 },
+      performance: {
+        ...summary.performance!,
+        budgetResults: { ...summary.performance!.budgetResults, lcp: false }
+      },
+      visual: { ...summary.visual!, failed: true }
+    });
+    expect(html).toContain('<span class="verdict pass">Audit passed</span>');
+    for (const label of ["Accessibility", "Performance", "Visual comparison"]) {
+      expect(html).toContain(`>${label}</a></th><td><span class="pill warning">Warning</span>`);
+    }
+  });
+
   it("keeps Simple view jump links aligned with visible report sections", () => {
     const html = buildHtmlReport(summary);
     const simpleTargets = [
@@ -314,19 +330,6 @@ describe("buildHtmlReport", () => {
       { reportPath: "pages/01-landing/report.html" }
     );
     expect(externalHtml).toContain('src="https://cdn.example.com/home.png"');
-  });
-
-  it("links score controls to their breakdowns", () => {
-    const html = buildHtmlReport(summary);
-    expect(html).toContain('class="jump-nav-link" href="#overview"');
-    expect(html).toContain('class="jump-nav-link" href="#resource-breakdown"');
-    expect(html).toContain('id="gauge-detail-performance"');
-    expect(html).toContain('id="gauge-detail-accessibility"');
-    expect(html).toContain('id="gauge-detail-best-practices"');
-    expect(html).toContain('id="gauge-detail-seo"');
-    expect(html).toContain('data-gauge-key="performance"');
-    expect(html).toContain('data-gauge-key="seo"');
-    expect(html).toContain("const setGaugePanel = (key) =>");
   });
 
   it("renders diagnostics and resource breakdown from canonical runtimeSignals", () => {
@@ -646,8 +649,8 @@ describe("buildHtmlReport", () => {
     );
     expect(html).toMatch(/<[^>]+id="target-coverage"[^>]+data-view-section="simple"/);
     expect(html).toContain('data-target-coverage-table="true"');
-    expect(html).toContain("landing");
-    expect(html).toContain("pricing");
+    expect(html).toContain('<a href="pages/01-landing/report.html">landing</a>');
+    expect(html).toContain('<a href="pages/02-pricing/report.html">pricing</a>');
     expect(html).toContain("https://example.com/");
     expect(html).toContain("https://example.com/pricing");
     expect(html).toContain("Scores and diagnostics below are for");

@@ -47,7 +47,7 @@
               <pre
                 tabindex="0"
                 aria-label="Install the CLI and browser"
-              ><code id="install-commands">npm install --save-dev web-quality-gatekeeper@^5
+              ><code id="install-commands">npm install --save-dev web-quality-gatekeeper@^6
 npx playwright install chromium</code></pre>
             </div>
             <div class="actions">
@@ -101,23 +101,23 @@ npx playwright install chromium</code></pre>
         <section class="setup" aria-labelledby="install">
           <h2 id="install">Local setup</h2>
           <p>
-            Use Node.js 22.19 or later. After installing the CLI and Chromium, capture your first
-            baseline.
+            Use Node.js 22 (22.19 or later) or 24. After installing the CLI and Chromium, capture
+            your first baseline.
           </p>
           <pre
             class="commands"
             tabindex="0"
             aria-label="Capture a baseline"
-          ><code>npx wqg audit https://your-site.example --set-baseline --config node_modules/web-quality-gatekeeper/configs/default.json</code></pre>
+          ><code>npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines --set-baseline</code></pre>
           <p>
-            Review and commit <code>baselines/</code>, then run the comparison. Open
-            <code>artifacts/report.html</code> for the results.
+            Review and commit <code>.github/web-quality/baselines/</code>, then run the comparison.
+            Open <code>artifacts/report.html</code> for the results.
           </p>
           <pre
             class="commands"
             tabindex="0"
             aria-label="Compare with the reviewed baseline"
-          ><code>npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json</code></pre>
+          ><code>npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines</code></pre>
         </section>
         <section class="automation" aria-labelledby="action">
           <h2 id="action">GitHub Actions</h2>
@@ -135,9 +135,10 @@ npx playwright install chromium</code></pre>
   with:
     persist-credentials: false
 - id: wqg
-  uses: Jahrome907/web-quality-gatekeeper@v5
+  uses: Jahrome907/web-quality-gatekeeper@v6
   with:
-    url: https://your-site.example</code></pre>
+    url: https://your-site.example
+    baseline-dir: .github/web-quality/baselines</code></pre>
           <details>
             <summary>Upload the report</summary>
             <p>

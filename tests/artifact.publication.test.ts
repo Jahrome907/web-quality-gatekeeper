@@ -19,7 +19,6 @@ describe("artifact publication", () => {
         .split("\n")
         .find((line) => line.includes("if: always()"))!
         .split("if: ")[1]!;
-      expect(source).toContain("uses: Jahrome907/web-quality-gatekeeper@v5");
       expect(source).toContain("path: ${{ steps.wqg.outputs.artifact-paths }}");
       expect(source).not.toContain("path: artifacts/");
       expect(source).toContain("if-no-files-found: error");

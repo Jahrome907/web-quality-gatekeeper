@@ -1,5 +1,6 @@
 {
   "toggles": {
-    "a11y": false
+    "a11y": false,
+    "visual": false
   }
 }

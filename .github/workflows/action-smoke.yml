@@ -11,6 +11,8 @@ permissions:
 jobs:
   local-composite-action:
     runs-on: ubuntu-latest
+    # Exercise the Action's browser installation on a runner without system Chrome.
+    container: python:3.13-bookworm@sha256:ee1a30c36c5cf43df939eb664489fb167e1bbe07cd884ea694054f6aff4dd9d9
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +37,6 @@ jobs:
         uses: ./
         with:
           url: http://127.0.0.1:4173
-          config-path: tests/fixtures/integration-config.json
           policy: tests/fixtures/policies/action-relative-policy.json
           baseline-dir: .tmp-action-smoke-baselines
           allow-internal-targets: "true"
@@ -78,6 +79,8 @@ jobs:
             *) echo "Unexpected status: $STATUS"; exit 1 ;;
           esac
           node scripts/ci/assert-action-smoke.mjs
+          test -z "${CHROME_PATH:-}"
+          node -e 'require("node:assert/strict").ok(Number.isFinite(require("./artifacts/summary.json").performance?.metrics.performanceScore))'
 
       - name: Stop fixture site
         if: always()

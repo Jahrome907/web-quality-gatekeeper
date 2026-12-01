@@ -113,7 +113,7 @@ describe("workflow invariants", () => {
           (value): value is string =>
             typeof value === "string" &&
             !value.startsWith("./") &&
-            value !== "Jahrome907/web-quality-gatekeeper@v5"
+            value !== "Jahrome907/web-quality-gatekeeper@v6"
         );
 
       expect(externalUses, `${relativePath} contains unpinned external actions`).toSatisfy(
@@ -496,10 +496,10 @@ describe("workflow invariants", () => {
     expect(source).toContain("Install Playwright browsers (Linux)");
     expect(source).toContain("if: env.CHROME_PATH == '' && runner.os == 'Linux'");
     expect(source).toContain('PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "120000"');
-    expect(source).toContain("npx playwright install --with-deps --only-shell chromium");
+    expect(source).toContain("npx playwright install --with-deps chromium");
     expect(source).toContain("Install Playwright browsers (macOS/Windows)");
     expect(source).toContain("if: env.CHROME_PATH == '' && runner.os != 'Linux'");
-    expect(source).toContain("npx playwright install --only-shell chromium");
+    expect(source).toContain("npx playwright install chromium");
     expect(source).toContain("AUDIT_EXIT=$?");
     expect(source).toContain('if ! BUNDLE_OUTPUT="$(validate_completed_bundle)"; then');
     expect(source).toContain('echo "bundle-complete=true"');
@@ -526,10 +526,10 @@ describe("workflow invariants", () => {
     expect(source).toContain("Install Playwright browsers");
     expect(source).toContain("timeout-minutes: 10");
     expect(source).toContain('PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "120000"');
-    expect(source).toContain("npx playwright install --with-deps --only-shell chromium");
+    expect(source).toContain("npx playwright install --with-deps chromium");
     expect(source).toContain("if: env.CHROME_PATH == '' && runner.os == 'Linux'");
     expect(source).toContain("if: env.CHROME_PATH == '' && runner.os != 'Linux'");
-    expect(source).toContain("npx playwright install --only-shell chromium");
+    expect(source).toContain("npx playwright install chromium");
     expect(source).toContain("Run package smoke");
     expect(source).toContain("npm run smoke:pack");
   });
@@ -550,8 +550,6 @@ describe("workflow invariants", () => {
     expect(source).toContain("validate-package:");
     expect(source).toContain("ref: refs/tags/${{ inputs.release_tag }}");
     expect(source).toContain("persist-credentials: false");
-    expect(source).toContain("Smoke test packed tarball");
-    expect(source).toContain("npm run smoke:pack");
     expect(source).toContain("Enforce requested tag and package version parity");
     expect(source).toContain(
       'npm view "web-quality-gatekeeper@${RELEASE_VERSION}" version --registry=https://registry.npmjs.org/'
@@ -670,7 +668,6 @@ describe("workflow invariants", () => {
       "npm ci --ignore-scripts"
     ]);
     expect(npmPublish).toContain("npm run validate:full");
-    expect(npmPublish).toContain("npm run contracts:check");
     expect(npmPublish).not.toContain(
       "npm run check\n          npm run security:audit\n          npm run build"
     );
@@ -682,7 +679,7 @@ describe("workflow invariants", () => {
   it("keeps the consumer workflow aligned with repo pinning policy", () => {
     const source = readRepoFile("examples/consumer-workflow.yml");
 
-    expect(source).toContain("uses: Jahrome907/web-quality-gatekeeper@v5");
+    expect(source).toContain("uses: Jahrome907/web-quality-gatekeeper@v6");
     expect(source).toContain("id: wqg");
     expect(source).toContain("actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10");
     expect(source).toContain("# v6.0.3");

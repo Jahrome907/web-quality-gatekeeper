@@ -76,7 +76,7 @@ jobs:
         with:
           persist-credentials: false
       - id: wqg
-        uses: Jahrome907/web-quality-gatekeeper@v5
+        uses: Jahrome907/web-quality-gatekeeper@v6
         with:
           url: ${urlValue}
           config-path: .github/web-quality/config.json
@@ -130,7 +130,7 @@ Before the first CI run, check that the profile's screenshot paths exist on your
 Override \`screenshots\` in the config to use your own routes. Then capture the baseline.
 
 \`\`\`bash
-npm install --save-dev web-quality-gatekeeper@^5
+npm install --save-dev web-quality-gatekeeper@^6
 npx playwright install chromium
 npx wqg audit${auditTarget} --config .github/web-quality/config.json --baseline-dir .github/web-quality/baselines --set-baseline
 \`\`\`

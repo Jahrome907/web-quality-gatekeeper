@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { ConfigSchema, MAX_EXTENDS_REFERENCES, MAX_EXTENDS_REFERENCE_LENGTH } from "./schema.js";
 import type { Config } from "./schema.js";
@@ -86,14 +86,16 @@ async function loadLayeredConfig(
   defaultsLoaded: boolean
 ): Promise<JsonObject> {
   const resolvedPath = path.resolve(filePath);
-  if (defaultsLoaded && path.relative(packagedDefaultConfigPath, resolvedPath) === "") {
+  // Keep relative extends anchored at the supplied path, even in a linked package.
+  const identity = await realpath(resolvedPath).catch(() => resolvedPath);
+  if (defaultsLoaded && path.relative(packagedDefaultConfigPath, identity) === "") {
     return {};
   }
-  if (visited.has(resolvedPath)) {
+  if (visited.has(identity)) {
     throw new Error(`Config extends cycle detected at ${resolvedPath}`);
   }
 
-  visited.add(resolvedPath);
+  visited.add(identity);
   const rawConfig = await readJsonObject(resolvedPath);
   const hasExtends = Object.prototype.hasOwnProperty.call(rawConfig, "extends");
   if (hasExtends && !Array.isArray(rawConfig.extends)) {
@@ -138,7 +140,7 @@ async function loadLayeredConfig(
   const selfConfig: JsonObject = { ...rawConfig };
   delete selfConfig.extends;
 
-  visited.delete(resolvedPath);
+  visited.delete(identity);
   return mergeConfigValues(merged, selfConfig) as JsonObject;
 }
 

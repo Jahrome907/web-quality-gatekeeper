@@ -159,6 +159,13 @@ function statusPill(status: string): string {
   return `<span class="pill ${normalized}">${escapeHtml(formatStatusLabel(status))}</span>`;
 }
 
+function hasCheckFindings(summary: Summary | SummaryV2, check: keyof Summary["steps"]): boolean {
+  if (check === "a11y") return (summary.a11y?.violations ?? 0) > 0;
+  if (check === "perf")
+    return Object.values(summary.performance?.budgetResults ?? {}).includes(false);
+  return check === "visual" && summary.visual?.failed === true;
+}
+
 function formatStatusLabel(status: string): string {
   const normalized = status.replaceAll("-", " ").toLowerCase();
   return normalized.length > 0 ? `${normalized[0]!.toUpperCase()}${normalized.slice(1)}` : status;
@@ -764,7 +771,7 @@ export function renderReportTemplate(
                 baselinePath && currentPath
                   ? `<details class="comparison-preview">
                 <summary>Compare images</summary>
-                <wqg-compare>
+                <wqg-compare data-baseline-help="Extract the downloaded report into its original output directory in the checkout containing the reviewed baselines.">
                   <img slot="baseline" loading="lazy" src="${escapeHtml(baselinePath)}" alt="${escapeHtml(result.name)} baseline">
                   <img slot="current" loading="lazy" src="${escapeHtml(currentPath)}" alt="${escapeHtml(result.name)} current">
                 </wqg-compare>
@@ -978,32 +985,42 @@ export function renderReportTemplate(
   ] as const;
   const checkRows = checks
     .map(([key, label, detail, observation]) => {
-      const status = view.steps[key];
       const pages = isAggregateView ? view.aggregate!.pages : null;
+      const findings = pages
+        ? pages.some((page) => page.steps[key] !== "skipped" && hasCheckFindings(page.details, key))
+        : hasCheckFindings(summary, key);
+      const status = view.steps[key] === "pass" && findings ? "warning" : view.steps[key];
       const evidence = pages
         ? `${pages.filter((page) => page.steps[key] !== "skipped").length} of ${pages.length} pages checked`
         : status === "skipped"
           ? null
           : observation;
       const target = pages ? "target-coverage" : detail;
-      const name = status === "fail" ? `<a href="#${target}">${label}</a>` : label;
+      const name =
+        status === "fail" || status === "warning" ? `<a href="#${target}">${label}</a>` : label;
       return `<tr><th scope="row">${name}</th><td>${statusPill(status)}</td><td>${evidence ?? "Not measured"}</td></tr>`;
     })
     .join("");
   const targetCoverageRows = isAggregateView
     ? view
-        .aggregate!.pages.map(
-          (page) => `
+        .aggregate!.pages.map((page) => {
+          const name = escapeHtml(page.name);
+          const report = page.artifacts?.report;
+          const link =
+            report && /^pages\/[\w-]+\/report\.html$/.test(report)
+              ? `<a href="${escapeHtml(rebaseAssetPath?.(report) ?? report)}">${name}</a>`
+              : name;
+          return `
             <tr>
-              <th scope="row">${escapeHtml(page.name)}</th>
+              <th scope="row">${link}</th>
               <td>${escapeHtml(page.url)}</td>
               <td>${statusPill(page.overallStatus)}</td>
               <td>${page.metrics.a11yViolations}</td>
               <td>${page.metrics.performanceScore === null ? "n/a" : formatNumber(page.metrics.performanceScore * 100, 0)}</td>
               <td>${page.durationMs}</td>
             </tr>
-          `
-        )
+          `;
+        })
         .join("")
     : "";
   const targetCoverageSection = isAggregateView

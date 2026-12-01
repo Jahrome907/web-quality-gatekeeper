@@ -333,6 +333,7 @@ h3 {
   color: var(--bad);
 }
 .warn,
+.warning,
 .needs-improvement,
 .moderate,
 .medium {

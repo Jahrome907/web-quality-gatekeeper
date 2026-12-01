@@ -464,6 +464,16 @@ describe("CLI integration", () => {
           await link.press("Enter");
           await details.waitFor();
           expect(await details.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+
+          const download = path.join(visualRoot, "download", "artifacts");
+          await cp(changedOutDir, download, { recursive: true });
+          await page.goto(pathToFileURL(path.join(download, "report.html")).href);
+          await link.press("Enter");
+          await page.getByText("Compare images", { exact: true }).click();
+          await page
+            .getByRole("status")
+            .filter({ hasText: "checkout containing the reviewed baselines" })
+            .waitFor();
         } finally {
           await browser.close();
         }
@@ -476,6 +486,25 @@ describe("CLI integration", () => {
     },
     MULTI_AUDIT_TEST_TIMEOUT_MS
   );
+
+  it("opens and closes a Lighthouse score breakdown with the keyboard", async () => {
+    const executablePath = resolveBrowserExecutablePath(process.env.CHROME_PATH);
+    const browser = await chromium.launch(executablePath ? { executablePath } : {});
+    try {
+      const page = await browser.newPage({ reducedMotion: "reduce" });
+      await page.goto(pathToFileURL(path.join(ROOT, "docs/proof/fixture-report.html")).href);
+      const score = page.getByRole("button", { name: "Performance score breakdown", exact: true });
+      const panel = page.locator("#gauge-detail-performance");
+      await score.press("Enter");
+      await panel.waitFor();
+      expect(await score.getAttribute("aria-expanded")).toBe("true");
+      await score.press("Space");
+      await panel.waitFor({ state: "hidden" });
+      expect(await score.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
 
   it(
     "classifies input and redirect URL payloads without changing browser navigation",

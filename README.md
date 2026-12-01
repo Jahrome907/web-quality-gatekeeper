@@ -7,20 +7,20 @@
 
 Web Quality Gatekeeper runs Playwright smoke checks, axe accessibility scans, Lighthouse budgets, and visual comparisons in one CI job. It produces an HTML report plus JSON and Markdown artifacts for automation.
 
-These instructions cover v5. Check [Releases](https://github.com/Jahrome907/web-quality-gatekeeper/releases) and [npm](https://www.npmjs.com/package/web-quality-gatekeeper) for published versions. For v4, use the [4.0.0 instructions](https://github.com/Jahrome907/web-quality-gatekeeper/blob/v4.0.0/README.md). Read the [v5 migration guide](docs/migrations/v5.md) when upgrading a native visual-diff configuration.
+These examples require v6.0.0 or later. Existing v5 users can keep their current workflow or follow the [v6 upgrade guide](docs/migrations/v6.md).
 
-Run these commands from your project root. Replace the example URL with the page you want to check.
+Use Node.js 22 (22.19 or later) or 24, the LTS lines tested in CI. Run these commands from your project root with the URL you want to check.
 
 ```bash
-npm install --save-dev web-quality-gatekeeper@^5
+npm install --save-dev web-quality-gatekeeper@^6
 npx playwright install chromium
-npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json --baseline-dir .github/web-quality/baselines --set-baseline
+npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines --set-baseline
 ```
 
 Review and commit the images and manifest in `.github/web-quality/baselines/`. Run the comparison and open `artifacts/report.html`.
 
 ```bash
-npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json --baseline-dir .github/web-quality/baselines
+npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines
 ```
 
 [![Web Quality Gatekeeper report showing audit status and category scores](docs/assets/report-screenshot.png)](https://jahrome907.github.io/web-quality-gatekeeper/proof/fixture-report.html)
@@ -45,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
       - id: wqg
-        uses: Jahrome907/web-quality-gatekeeper@v5
+        uses: Jahrome907/web-quality-gatekeeper@v6
         with:
           url: https://your-site.example
           baseline-dir: .github/web-quality/baselines
@@ -63,6 +63,8 @@ The `policy` input is optional; this example uses the Action defaults. The uploa
 To intentionally omit visual comparison, set `toggles.visual` to `false` in the configuration. `--no-fail-on-visual` only permits completed visual diffs; it does not bypass a missing baseline.
 
 ## Audit output
+
+Downloaded reports include current screenshots and diff images. To use the baseline slider, extract the files into the original output directory (usually `artifacts/`) in a checkout containing the matching baselines.
 
 Audits write results under `artifacts/`, including when a completed check fails its quality gate:
 
@@ -94,9 +96,9 @@ The positional URL is optional when the config supplies `urls`. Common audit opt
 - `--allow-internal-targets`
 - `--no-fail-on-a11y`, `--no-fail-on-perf`, and `--no-fail-on-visual` for completed category results
 
-The CLI reads `configs/default.json` from the workspace when present. The source version falls back to packaged defaults. With `web-quality-gatekeeper@5.0.2`, pass the bundled config explicitly as in the quick start. A policy overrides packaged defaults, and your config overrides the policy. Built-in policies are `marketing`, `docs`, `ecommerce`, and `saas`.
+The CLI uses packaged defaults, applies any selected policy, then reads your `--config` file or the workspace's `configs/default.json` when present. Built-in policies are `marketing`, `docs`, `ecommerce`, and `saas`.
 
-The default screenshot follows the audited URL (`@target`). If you previously audited a subpage against a homepage baseline, set the screenshot path to `/` to keep that comparison, or review a new subpage baseline. Other screenshot paths must start with a single `/`.
+The default screenshot follows the audited URL (`@target`). Use a path beginning with a single `/` to capture a particular route.
 
 Use one output directory per sequential audit stream. Completed runs replace only
 previously recorded generated files; unrelated files and trend history are preserved.
@@ -116,7 +118,7 @@ per-page trend comparisons are omitted to avoid matching distinct URLs after
 redaction; aggregate measurements remain available in the current report. These runs
 are not saved as future trend comparison snapshots.
 
-For an immutable Action reference, replace `@v5` with the full commit SHA of the
+For an immutable Action reference, replace `@v6` with the full commit SHA of the
 release you reviewed: `Jahrome907/web-quality-gatekeeper@<verified-commit-sha>`.
 Verify the release tag's signature and review its changes before updating the pin.
 

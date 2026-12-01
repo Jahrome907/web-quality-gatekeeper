@@ -27,7 +27,7 @@ jobs:
 
       - name: Run quality gate (strict by default)
         id: wqg
-        uses: Jahrome907/web-quality-gatekeeper@v5
+        uses: Jahrome907/web-quality-gatekeeper@v6
         with:
           url: https://your-site.example.com
           baseline-dir: .github/web-quality/baselines

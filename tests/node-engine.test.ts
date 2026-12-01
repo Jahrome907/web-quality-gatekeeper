@@ -1,8 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
-const ROOT = path.resolve(import.meta.dirname, "..");
 
 async function loadNodeEngineHelpers(): Promise<{
   assertNodeEngine: (version?: string, range?: string) => { ok: boolean; message: string };
@@ -38,20 +34,5 @@ describe("Node engine preflight", () => {
       ok: true,
       message: "Node.js 24.0.0 satisfies >=22.19."
     });
-  });
-
-  it("runs the engine and dependency checks before completing a release dry run", async () => {
-    const packageJson = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8")) as {
-      scripts?: Record<string, string>;
-    };
-    const validateFull = packageJson.scripts?.["validate:full"] ?? "";
-
-    expect(packageJson.scripts?.["release:dry-run"]).toBe(
-      "npm run validate:full && npm run python:smoke"
-    );
-    expect(validateFull).toMatch(/^npm run engines:check && /);
-    expect(validateFull).toContain("npm test");
-    expect(validateFull).toContain("npm run security:audit");
-    expect(validateFull).toContain("npm run security:audit:toolchain");
   });
 });

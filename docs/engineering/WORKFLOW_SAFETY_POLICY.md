@@ -57,8 +57,8 @@ These invariants should remain aligned across repo-owned workflows unless a work
 - Dependency install command: `npm ci --ignore-scripts`
 - Browser-based checks prefer the hosted runner Chrome executable resolved by
   `scripts/ci/resolve-chrome-path.mjs`; Playwright browser install remains a
-  fallback with `npx playwright install --with-deps --only-shell chromium` on
-  Linux and `npx playwright install --only-shell chromium` on macOS/Windows
+  fallback with `npx playwright install --with-deps chromium` on
+  Linux and `npx playwright install chromium` on macOS/Windows
 - Run `npm run release:dry-run` before a release. The full suite checks the
   contracts, installed package, and composite Action. The dry run also checks
   the Python tools.
