@@ -3,12 +3,11 @@
 This image covers the documentation page at `http://127.0.0.1:4173/` with
 `configs/docs-preview.ci.json`: 1280 x 720 viewport, light theme, full-page capture.
 
-Captured on Ubuntu with system Chrome from source
-`71d4be03346ee0cf0e9b2d061443fe3fc7bccb2a` in
-[run 34803745916](https://github.com/Jahrome907/web-quality-gatekeeper/actions/runs/34803745916).
-The old, current, and diff images were reviewed: differences match the v5 examples,
-migration copy, and 24px text reflow; layout and image loading remain intact. The checksum identifies
-the unmodified CI capture.
+Captured on Ubuntu with system Chrome from
+`c11583d14abcfdd7760663ee5038b46af7954563` in
+[run 46706534789](https://github.com/Jahrome907/web-quality-gatekeeper/actions/runs/46706534789).
+The reviewed image shows the install commands, screenshot comparison, setup examples,
+and report preview.
 
 When an intentional change fails the PR's visual check, download `docs-baseline-review`
 from the Quality Gate run. CI renders the committed public page offline and compares
