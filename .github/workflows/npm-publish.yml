@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_version: ${{ steps.tag.outputs.release_version }}
-      npm_dist_tag: ${{ steps.tag.outputs.npm_dist_tag }}
       release_commit: ${{ steps.signature.outputs.commit }}
       release_tag_sha: ${{ steps.signature.outputs.tag_sha }}
     steps:
@@ -37,11 +36,6 @@ jobs:
             exit 1
           fi
           echo "release_version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
-          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+- ]]; then
-            echo "npm_dist_tag=next" >> "$GITHUB_OUTPUT"
-          else
-            echo "npm_dist_tag=latest" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Checkout verification code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_BRANCH_CHECK: ancestor
         run: node scripts/ci/verify-release-tag.mjs
 
   validate-package:
@@ -78,21 +73,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify release tag is published from main
+      - name: Verify published release and checkout
         id: release_origin
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           EXPECTED_RELEASE_COMMIT: ${{ needs.validate-input.outputs.release_commit }}
         run: |
-          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
           RELEASE_COMMIT="$(git rev-parse --verify "${RELEASE_TAG}^{commit}")"
           if [ "$RELEASE_COMMIT" != "$EXPECTED_RELEASE_COMMIT" ] || [ "$RELEASE_COMMIT" != "$(git rev-parse HEAD)" ]; then
             echo "::error::Release tag changed after signature verification."
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$RELEASE_COMMIT" "origin/main"; then
-            echo "::error::Release tag '$RELEASE_TAG' must point to a commit reachable from main."
             exit 1
           fi
 
@@ -200,6 +190,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     needs: [validate-input, validate-package]
+    concurrency:
+      group: npm-release-publication
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: read
@@ -231,6 +224,7 @@ jobs:
           RELEASE_COMMIT: ${{ needs.validate-package.outputs.release_commit }}
           RELEASE_TAG_SHA: ${{ needs.validate-input.outputs.release_tag_sha }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_BRANCH_CHECK: ancestor
         run: |
           node scripts/ci/verify-release-tag.mjs
           CURRENT_RELEASE_COMMIT="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${RELEASE_TAG}" --jq '.sha')"
@@ -247,12 +241,10 @@ jobs:
 
       - name: Publish to npm with trusted publishing
         env:
-          NPM_DIST_TAG: ${{ needs.validate-input.outputs.npm_dist_tag }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [ "$NPM_DIST_TAG" != "latest" ] && [ "$NPM_DIST_TAG" != "next" ]; then
-            echo "::error::Unexpected npm dist-tag '$NPM_DIST_TAG'."
-            exit 1
-          fi
+          DIST_TAGS="$(npm view web-quality-gatekeeper dist-tags --json --registry=https://registry.npmjs.org/ --prefer-online)"
+          NPM_DIST_TAG="$(node scripts/ci/release-policy.mjs "$RELEASE_TAG" --npm "$DIST_TAGS")"
           shopt -s nullglob
           tarballs=(./npm-package/*.tgz)
           if [ "${#tarballs[@]}" -ne 1 ]; then
