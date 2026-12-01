@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { verifyReleaseBranch } from "./release-policy.mjs";
 
 export function verifyReleaseTag({ repository, tag, expectedCommit, expectedTagSha, api }) {
   if (
@@ -43,12 +44,23 @@ export function verifyReleaseTag({ repository, tag, expectedCommit, expectedTagS
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
+    const repository = process.env.GITHUB_REPOSITORY;
+    const tag = process.env.RELEASE_TAG;
+    const api = (endpoint) =>
+      JSON.parse(execFileSync("gh", ["api", endpoint], { encoding: "utf8" }));
     const result = verifyReleaseTag({
-      repository: process.env.GITHUB_REPOSITORY,
-      tag: process.env.RELEASE_TAG,
+      repository,
+      tag,
       expectedCommit: process.env.RELEASE_COMMIT,
       expectedTagSha: process.env.RELEASE_TAG_SHA,
-      api: (endpoint) => JSON.parse(execFileSync("gh", ["api", endpoint], { encoding: "utf8" }))
+      api
+    });
+    verifyReleaseBranch({
+      repository,
+      tag,
+      commit: result.commit,
+      allowAncestor: process.env.RELEASE_BRANCH_CHECK === "ancestor",
+      api
     });
     if (process.env.GITHUB_OUTPUT) {
       appendFileSync(
