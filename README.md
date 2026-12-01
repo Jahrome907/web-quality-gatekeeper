@@ -7,7 +7,7 @@
 
 Web Quality Gatekeeper runs Playwright smoke checks, axe accessibility scans, Lighthouse budgets, and visual comparisons in one CI job. It produces an HTML report plus JSON and Markdown artifacts for automation.
 
-These examples require v6.0.0 or later. Existing v5 users can keep their current workflow or follow the [v6 upgrade guide](docs/migrations/v6.md).
+These examples require v6.0.0 or later. Existing v5 users can keep their current workflow or follow the [v6 upgrade guide](https://github.com/Jahrome907/web-quality-gatekeeper/blob/v6.0.0/docs/migrations/v6.md).
 
 Use Node.js 22 (22.19 or later) or 24, the LTS lines tested in CI. Run these commands from your project root with the URL you want to check.
 

@@ -4,8 +4,8 @@ This image covers the documentation page at `http://127.0.0.1:4173/` with
 `configs/docs-preview.ci.json`: 1280 x 720 viewport, light theme, full-page capture.
 
 Captured on Ubuntu with system Chrome from
-`c11583d14abcfdd7760663ee5038b46af7954563` in
-[run 46706534789](https://github.com/Jahrome907/web-quality-gatekeeper/actions/runs/46706534789).
+`37ff2bc346c96870ab6700d2e7d25539ffba9f4a` in
+[run 46718320295](https://github.com/Jahrome907/web-quality-gatekeeper/actions/runs/46718320295).
 The reviewed image shows the install commands, screenshot comparison, setup examples,
 and report preview.
 

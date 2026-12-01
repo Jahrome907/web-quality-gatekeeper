@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The default screenshot follows the audited URL. To keep an existing homepage comparison, see the [v6 upgrade guide](docs/migrations/v6.md).
+- The default screenshot follows the audited URL. To keep an existing homepage comparison, see the [v6 upgrade guide](https://github.com/Jahrome907/web-quality-gatekeeper/blob/v6.0.0/docs/migrations/v6.md).
 - HTML reports link to per-page evidence and distinguish non-blocking findings from passing checks.
 - Pixelmatch 8 uses a new color metric. Keep your baseline images and review any changes in mismatch counts before adjusting visual thresholds.
 
