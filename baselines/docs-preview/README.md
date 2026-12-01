@@ -10,6 +10,8 @@ The old, current, and diff images were reviewed: differences match the v5 exampl
 migration copy, and 24px text reflow; layout and image loading remain intact. The checksum identifies
 the unmodified CI capture.
 
-For intentional page changes, review the CI current and diff images before
-updating this baseline. Keep the Linux capture environment consistent; platform
-fonts can differ. Never refresh it solely to clear a failing comparison.
+When an intentional change fails the PR's visual check, download `docs-baseline-review`
+from the Quality Gate run. CI renders the committed public page offline and compares
+its PNG byte for byte with the audit screenshot. Only the public render is uploaded.
+Compare it with `home.png`, review the differences, then update the image, manifest
+checksum, and capture reference together. Use the Ubuntu capture throughout.
