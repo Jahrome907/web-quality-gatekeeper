@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Install full Chromium for Lighthouse when a GitHub Actions runner has no system Chrome.
 - Report overlapping output and baseline or history paths in `wqg doctor`.
 - Recognize Windows Chrome installations when `CHROME_PATH` uses forward slashes.
-- Update transitive glob and minimatch dependencies to patched versions.
+- Update the locked `glob`, `minimatch`, and `ws` dependencies to patched versions. Existing npm installs can check `npm ls ws` and update their lockfile if it still resolves `ws` 8.x below 8.23.0.
 - Update the development dependency cross-spawn to fix its Windows command-handling advisory.
 
 ### Changed
