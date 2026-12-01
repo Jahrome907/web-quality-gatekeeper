@@ -14,9 +14,9 @@ Set up and review visual baselines before enabling the normal gate:
 ```bash
 npm install --save-dev web-quality-gatekeeper@^5
 npx playwright install chromium
-npx wqg audit https://your-site.example --set-baseline --baseline-dir .github/web-quality/baselines
+npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json --baseline-dir .github/web-quality/baselines --set-baseline
 # review the resulting baseline images, then commit them
-npx wqg audit https://your-site.example --baseline-dir .github/web-quality/baselines
+npx wqg audit https://your-site.example --config node_modules/web-quality-gatekeeper/configs/default.json --baseline-dir .github/web-quality/baselines
 ```
 
 The first audit writes the current screenshots to the baseline directory. A normal visual-enabled audit fails without a baseline; do not commit ordinary `artifacts/` output.
