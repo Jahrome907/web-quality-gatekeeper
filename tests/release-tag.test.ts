@@ -44,6 +44,15 @@ describe("release branch and channel", () => {
   ])("publishes %s against %s on %s", (tag, latest, channel) => {
     expect(releaseChannel(tag, latest)).toBe(channel);
   });
+
+  it("keeps delayed npm backfills from moving an existing dist-tag backward", () => {
+    const tags = { latest: "6.0.0", "maintenance-v5": "5.0.5", next: "6.1.0-rc.10" };
+    expect(() => releaseChannel("v5.0.4", tags.latest, tags)).toThrow("maintenance-v5 backward");
+    expect(() => releaseChannel("v5.1.0-beta.1", tags.latest, tags)).toThrow("next backward");
+    expect(() => releaseChannel("v6.1.0-rc.2", tags.latest, tags)).toThrow("next backward");
+    expect(releaseChannel("v6.1.0-rc.11", tags.latest, tags)).toBe("next");
+    expect(releaseChannel("v5.0.6", tags.latest, tags)).toBe("maintenance-v5");
+  });
 });
 
 function fixture() {

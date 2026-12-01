@@ -21,8 +21,8 @@ This document defines the workflow hardening rules for repo-owned automation in 
   matches `package.json` before publishing.
 - Npm publishing must be dispatched from protected `main`; verification code comes from that workflow commit, while package validation uses the verified release commit.
 - The npm publish job must reverify the tagged commit and published GitHub Release immediately before invoking `npm publish`.
-- The separately triggered npm publish path must publish stable release tags to
-  the npm `latest` dist-tag and prerelease tags to the npm `next` dist-tag.
+- GitHub Releases use the current tip of the protected `release/5.x` branch for v5 and `main` for other versions. An npm backfill requires the protected branch to still contain the signed commit.
+- New stable versions advance `latest`. Older stable lines use `maintenance-v<major>` on npm, and prereleases use `next`. Publication refuses to move a dist-tag backward.
 - npm publishing uses trusted publishing; the package must have this repository
   and `.github/workflows/npm-publish.yml` configured as a trusted publisher on
   npmjs.com before the manual publish workflow can succeed.

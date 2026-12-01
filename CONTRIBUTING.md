@@ -61,7 +61,7 @@ Workflow and release-sensitive changes must preserve the rules in [the workflow 
 
 ## Pull requests
 
-Use one short-lived branch per focused change, based on `main`. Keep `main`
+Use a short-lived branch based on `main`, or `release/5.x` for a v5 backport. Keep `main`
 releasable; do not combine unrelated features in a long-lived development branch.
 When a change depends on an unmerged PR, branch from that PR and name the dependency
 in the description. After its parent merges, rebase the dependent changes onto

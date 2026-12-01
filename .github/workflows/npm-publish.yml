@@ -243,8 +243,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          CURRENT_LATEST="$(npm view web-quality-gatekeeper dist-tags.latest --registry=https://registry.npmjs.org/ --prefer-online)"
-          NPM_DIST_TAG="$(node scripts/ci/release-policy.mjs "$RELEASE_TAG" "$CURRENT_LATEST")"
+          DIST_TAGS="$(npm view web-quality-gatekeeper dist-tags --json --registry=https://registry.npmjs.org/ --prefer-online)"
+          NPM_DIST_TAG="$(node scripts/ci/release-policy.mjs "$RELEASE_TAG" --npm "$DIST_TAGS")"
           shopt -s nullglob
           tarballs=(./npm-package/*.tgz)
           if [ "${#tarballs[@]}" -ne 1 ]; then
