@@ -93,6 +93,11 @@ integrated. Run `npm run release:dry-run` on that candidate, then publish the ex
 validated commit through the existing tag/Release and npm workflows. Do not use a
 release or deployment as a substitute for candidate validation.
 
+Target v5 security backports at `release/5.x`. It uses the same required checks
+as `main`. Sign the current tip of the matching branch. A v5 patch updates the
+`v5` Action tag. Once v6 is the latest stable version, subsequent v5 patches
+publish on npm under `maintenance-v5` and keep v6 as the default on GitHub and npm.
+
 Create version tags with `git tag -s`, using a GPG or SSH signing key registered
 with your GitHub account. For the approved version and commit:
 

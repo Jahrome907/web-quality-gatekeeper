@@ -154,9 +154,7 @@ describe("workflow invariants", () => {
     expect(source).toContain("Resolve major tag update eligibility");
     expect(source).toContain("^v([0-9]+)\\.[0-9]+\\.[0-9]+(\\+[0-9A-Za-z.-]+)?$");
     expect(source).toContain("if: needs.validate.outputs.should_update_major == 'true'");
-    expect(source).toContain(
-      "release-major-${{ needs.validate.outputs.major || github.ref_name }}"
-    );
+    expect(source).toContain("group: github-release-publication");
     expect(source).toContain('git rev-parse -q --verify "refs/tags/$MAJOR"');
     expect(source).toContain('git tag --points-at "$MAJOR"');
     expect(source).toContain("Refusing to move");
@@ -165,20 +163,11 @@ describe("workflow invariants", () => {
     expect(source).toContain('"refs/tags/$MAJOR" --force');
   });
 
-  it("requires release and npm publish tags to come from protected main", () => {
+  it("binds publication to the verified checkout and published GitHub release", () => {
     const release = readRepoFile(".github/workflows/release.yml");
     const npmPublish = readRepoFile(".github/workflows/npm-publish.yml");
-    const ancestryFetch = 'git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"';
-    const ancestryCheck = 'git merge-base --is-ancestor "$RELEASE_COMMIT" "origin/main"';
-
-    expect(release).toContain("Verify release tag commit is on main");
-    expect(release).toContain(ancestryFetch);
-    expect(release).toContain(ancestryCheck);
-    expect(release).toContain("must point to a commit reachable from main");
-    expect(release).toContain('MAIN_COMMIT="$(git rev-parse --verify "origin/main^{commit}")"');
-    expect(release).toContain('if [ "$RELEASE_COMMIT" != "$MAIN_COMMIT" ]; then');
-    expect(release).toContain("must point to the current main commit");
-    expect(release).toContain("release_commit: ${{ steps.release_commit.outputs.commit }}");
+    expect(release).toContain("release_commit: ${{ steps.signature.outputs.commit }}");
+    expect(release).not.toContain("RELEASE_BRANCH_CHECK: ancestor");
     expect(release).toContain("Create draft GitHub release");
     expect(release).toContain("fail_on_unmatched_files: true");
     expect(release).toContain("Verify release tag and publish GitHub release");
@@ -190,16 +179,12 @@ describe("workflow invariants", () => {
     expect(release).toContain('gh release edit "$RELEASE_TAG" --draft=false');
     expectTextOrder(release, [
       "Checkout",
-      "Verify release tag commit is on main",
+      "Verify signed version tag",
       "Install dependencies",
       "Create draft GitHub release",
       "Verify release tag and publish GitHub release"
     ]);
 
-    expect(npmPublish).toContain("Verify release tag is published from main");
-    expect(npmPublish).toContain("fetch-depth: 0");
-    expect(npmPublish).toContain(ancestryFetch);
-    expect(npmPublish).toContain(ancestryCheck);
     expect(npmPublish).toContain(
       'gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}"'
     );
@@ -212,7 +197,7 @@ describe("workflow invariants", () => {
     expect(npmPublish).toContain("must remain published before npm publishing");
     expectTextOrder(npmPublish, [
       "Checkout",
-      "Verify release tag is published from main",
+      "Verify published release and checkout",
       "Setup Node",
       "Reverify immutable npm release source",
       "Publish to npm with trusted publishing"
@@ -234,7 +219,7 @@ describe("workflow invariants", () => {
     expect(release).toContain("release_tag_sha: ${{ steps.signature.outputs.tag_sha }}");
     expect(release).toContain("RELEASE_TAG_SHA: ${{ needs.validate.outputs.release_tag_sha }}");
     expect(release).toContain(
-      'export RELEASE_TAG_SHA="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}")"'
+      'RELEASE_TAG_SHA="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}")"'
     );
     expectTextOrder(npmPublish, [
       "Require protected main workflow",
@@ -264,7 +249,7 @@ describe("workflow invariants", () => {
     expect(npmPublish).toContain(
       "EXPECTED_RELEASE_COMMIT: ${{ needs.validate-input.outputs.release_commit }}"
     );
-    expect(release).toContain('if [ "$RELEASE_COMMIT" != "$(git rev-parse HEAD)" ]; then');
+    expect(release).toContain('RELEASE_COMMIT="$(git rev-parse --verify HEAD)"');
   });
 
   it("keeps PR summary comments fork-safe and permission-tolerant", () => {
@@ -542,11 +527,6 @@ describe("workflow invariants", () => {
     expect(source).toContain("release_tag:");
     expect(source).toContain("^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$");
     expect(source).toContain("validate-input:");
-    expect(source).toContain("npm_dist_tag:");
-    expect(source).toContain('if [[ "$RELEASE_TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+- ]]; then');
-    expect(source).toContain('echo "npm_dist_tag=next" >> "$GITHUB_OUTPUT"');
-    expect(source).toContain('echo "npm_dist_tag=latest" >> "$GITHUB_OUTPUT"');
-    expect(source).not.toContain('if [[ "$RELEASE_TAG" == *-* ]]; then');
     expect(source).toContain("validate-package:");
     expect(source).toContain("ref: refs/tags/${{ inputs.release_tag }}");
     expect(source).toContain("persist-credentials: false");
@@ -577,8 +557,10 @@ describe("workflow invariants", () => {
     expect(source).toContain("Configure npm registry");
     expect(source).toContain("needs: [validate-input, validate-package]");
     expect(source).toContain("Publish to npm with trusted publishing");
-    expect(source).toContain("NPM_DIST_TAG: ${{ needs.validate-input.outputs.npm_dist_tag }}");
-    expect(source).toContain("Unexpected npm dist-tag");
+    expect(source).toContain("group: npm-release-publication");
+    expect(source).toContain(
+      'NPM_DIST_TAG="$(node scripts/ci/release-policy.mjs "$RELEASE_TAG" "$CURRENT_LATEST")"'
+    );
     expect(source).toContain("tarballs=(./npm-package/*.tgz)");
     expect(source).toContain("Expected exactly one packed npm tarball, found ${#tarballs[@]}.");
     expect(source).toContain(
