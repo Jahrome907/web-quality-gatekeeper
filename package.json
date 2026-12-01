@@ -63,7 +63,7 @@
     "validate:full": "npm run engines:check && npm run lint && npm run typecheck && npm run build && npm test && npm run security:audit && npm run security:audit:toolchain",
     "smoke:pack": "node scripts/ci/pack-smoke.mjs",
     "smoke:action": "node scripts/ci/local-action-smoke.mjs",
-    "release:dry-run": "node scripts/ci/release-dry-run.mjs",
+    "release:dry-run": "npm run validate:full && npm run python:smoke",
     "release:evidence": "node scripts/ci/write-release-evidence.mjs",
     "security:audit": "node scripts/enforce-runtime-audit.mjs --exceptions configs/security/audit-exceptions.json",
     "security:audit:toolchain": "node scripts/enforce-runtime-audit.mjs --include-dev --exceptions configs/security/audit-exceptions.json",

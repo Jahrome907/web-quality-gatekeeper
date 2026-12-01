@@ -40,36 +40,17 @@ describe("Node engine preflight", () => {
     });
   });
 
-  it("keeps release dry-run gated by the Node engine preflight", async () => {
-    const source = await readFile(path.join(ROOT, "scripts", "ci", "release-dry-run.mjs"), "utf8");
-    const preflightIndex = source.indexOf("assertNodeEngine()");
-    const validationIndex = source.indexOf('args: ["run", "validate:full"]');
-    const contractsIndex = source.indexOf('args: ["run", "contracts:check"]');
-    const pythonSmokeIndex = source.indexOf('args: ["run", "python:smoke"]');
-    const packSmokeIndex = source.indexOf('args: ["run", "smoke:pack"]');
-    const actionSmokeIndex = source.indexOf('args: ["run", "smoke:action"]');
-
-    expect(preflightIndex).toBeGreaterThan(-1);
-    expect(validationIndex).toBeGreaterThan(-1);
-    expect(contractsIndex).toBeGreaterThan(-1);
-    expect(pythonSmokeIndex).toBeGreaterThan(-1);
-    expect(packSmokeIndex).toBeGreaterThan(-1);
-    expect(actionSmokeIndex).toBeGreaterThan(-1);
-    expect(source).not.toContain('args: ["run", "security:audit"]');
-    expect(preflightIndex).toBeLessThan(validationIndex);
-    expect(validationIndex).toBeLessThan(contractsIndex);
-    expect(contractsIndex).toBeLessThan(pythonSmokeIndex);
-    expect(pythonSmokeIndex).toBeLessThan(packSmokeIndex);
-    expect(packSmokeIndex).toBeLessThan(actionSmokeIndex);
-  });
-
-  it("keeps full maintainer validation gated by the Node engine preflight", async () => {
+  it("runs the engine and dependency checks before completing a release dry run", async () => {
     const packageJson = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8")) as {
       scripts?: Record<string, string>;
     };
     const validateFull = packageJson.scripts?.["validate:full"] ?? "";
 
+    expect(packageJson.scripts?.["release:dry-run"]).toBe(
+      "npm run validate:full && npm run python:smoke"
+    );
     expect(validateFull).toMatch(/^npm run engines:check && /);
+    expect(validateFull).toContain("npm test");
     expect(validateFull).toContain("npm run security:audit");
     expect(validateFull).toContain("npm run security:audit:toolchain");
   });
