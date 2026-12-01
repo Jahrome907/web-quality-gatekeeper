@@ -9,8 +9,8 @@ Captured on Ubuntu with system Chrome from
 The reviewed image shows the install commands, screenshot comparison, setup examples,
 and report preview.
 
-When an intentional change fails the PR's visual check, download `docs-baseline-review`
-from the Quality Gate run. CI renders the committed public page offline and compares
-its PNG byte for byte with the audit screenshot. Only the public render is uploaded.
+When the screenshot changes, download `docs-baseline-review` from the Quality Gate run.
+CI renders the committed public page offline and checks that its PNG matches the audit
+screenshot byte for byte. Only the public render is uploaded.
 Compare it with `home.png`, review the differences, then update the image, manifest
 checksum, and capture reference together. Use the Ubuntu capture throughout.
