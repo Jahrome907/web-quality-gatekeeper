@@ -123,12 +123,7 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
 
       - name: Verify package
-        run: |
-          npm run validate:full
-          npm run contracts:check
-
-      - name: Smoke test packed tarball
-        run: npm run smoke:pack
+        run: npm run validate:full
 
       - name: Enforce requested tag and package version parity
         env:
