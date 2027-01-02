@@ -88,6 +88,65 @@ function checksumsSignature(checksums: Record<string, string>): string {
   return JSON.stringify(entries);
 }
 
+interface BaselineChecksums {
+  recorded: Record<string, string>;
+  current: Record<string, string>;
+  backfilled: number;
+  corrupt: boolean;
+}
+
+// Security: Load existing manifest for integrity verification and backfill.
+async function loadChecksums(baselineDir: string): Promise<BaselineChecksums> {
+  const { manifest, corrupt } = await loadBaselineManifest(baselineDir);
+  const recorded = manifest?.checksums ?? {};
+  const current = { ...recorded };
+  let backfilled = 0;
+
+  if (!corrupt) {
+    for (const fileName of await readdir(baselineDir)) {
+      // Backfill only absent entries. An empty recorded checksum must fail verification.
+      if (!fileName.toLowerCase().endsWith(".png") || current[fileName] !== undefined) {
+        continue;
+      }
+      const baselinePath = path.join(baselineDir, fileName);
+      validateResolvedPathWithinBase(baselinePath, baselineDir);
+      if (!(await pathExists(baselinePath))) {
+        continue;
+      }
+      current[fileName] = computeSha256(await readFile(baselinePath));
+      backfilled += 1;
+    }
+  }
+
+  return { recorded, current, backfilled, corrupt };
+}
+
+// Security: Save updated manifest with checksums only if changes were detected.
+async function saveChecksums(
+  baselineDir: string,
+  { recorded, current, backfilled }: BaselineChecksums,
+  logger: Logger
+): Promise<void> {
+  const checksums: Record<string, string> = {};
+  for (const [fileName, checksum] of Object.entries(current)) {
+    const baselinePath = path.join(baselineDir, fileName);
+    validateResolvedPathWithinBase(baselinePath, baselineDir);
+    if (await pathExists(baselinePath)) {
+      checksums[fileName] = checksum;
+    }
+  }
+
+  const count = Object.keys(checksums).length;
+  if (count === 0 || checksumsSignature(recorded) === checksumsSignature(checksums)) {
+    return;
+  }
+  await saveManifest(baselineDir, checksums);
+  logger.debug(
+    `Updated baseline integrity manifest with ${count} checksums` +
+      (backfilled > 0 ? ` (${backfilled} backfilled)` : "")
+  );
+}
+
 export type VisualStatus = "baseline_created" | "baseline_updated" | "diffed";
 
 export interface VisualDiffResult {
@@ -229,24 +288,37 @@ export async function runVisualDiff(
   logger: Logger,
   options: VisualDiffRuntimeOptions = {}
 ): Promise<VisualDiffSummary> {
-  if (!setBaseline) {
-    const missingBaselineNames: string[] = [];
-
-    for (const shot of screenshots) {
+  const baselines = await Promise.all(
+    screenshots.map(async (shot) => {
       const baselinePath = path.join(baselineDir, path.basename(shot.path));
       validateResolvedPathWithinBase(baselinePath, baselineDir);
-      if (!(await pathExists(baselinePath))) {
-        missingBaselineNames.push(shot.name);
-      }
-    }
+      return { shot, baselinePath, exists: await pathExists(baselinePath) };
+    })
+  );
 
-    if (missingBaselineNames.length > 0) {
-      const label = missingBaselineNames.length === 1 ? "baseline is" : "baselines are";
-      throw new Error(
-        `Visual ${label} missing for ${missingBaselineNames.join(", ")}. ` +
-          "Run with --set-baseline after reviewing the screenshot."
-      );
-    }
+  if (setBaseline) {
+    return {
+      results: baselines.map(({ shot, baselinePath, exists }) => ({
+        name: shot.name,
+        currentPath: shot.path,
+        baselinePath,
+        diffPath: null,
+        mismatchRatio: null,
+        status: exists ? "baseline_updated" : "baseline_created"
+      })),
+      threshold,
+      failed: false,
+      maxMismatchRatio: 0
+    };
+  }
+
+  const missing = baselines.filter(({ exists }) => !exists).map(({ shot }) => shot.name);
+  if (missing.length > 0) {
+    const label = missing.length === 1 ? "baseline is" : "baselines are";
+    throw new Error(
+      `Visual ${label} missing for ${missing.join(", ")}. ` +
+        "Run with --set-baseline after reviewing the screenshot."
+    );
   }
 
   await ensureDir(baselineDir);
@@ -256,32 +328,8 @@ export async function runVisualDiff(
   const pixelmatchThreshold = options.pixelmatch?.threshold ?? DEFAULT_PIXELMATCH_THRESHOLD;
   const ignoreRegions = options.ignoreRegions ?? [];
 
-  // Security: Load existing manifest for integrity verification and backfill.
-  const loadedManifest = await loadBaselineManifest(baselineDir);
-  const existingChecksums = loadedManifest.manifest?.checksums ?? {};
-  const newChecksums: Record<string, string> = { ...existingChecksums };
-  let backfilledChecksums = 0;
-
-  if (!loadedManifest.corrupt) {
-    const baselineFiles = await readdir(baselineDir);
-    for (const fileName of baselineFiles) {
-      if (!fileName.toLowerCase().endsWith(".png")) {
-        continue;
-      }
-      // Backfill only absent entries. An empty recorded checksum must fail verification.
-      if (newChecksums[fileName] !== undefined) {
-        continue;
-      }
-      const baselinePath = path.join(baselineDir, fileName);
-      validateResolvedPathWithinBase(baselinePath, baselineDir);
-      if (!(await pathExists(baselinePath))) {
-        continue;
-      }
-      const buffer = await readFile(baselinePath);
-      newChecksums[fileName] = computeSha256(buffer);
-      backfilledChecksums += 1;
-    }
-  } else {
+  const checksums = await loadChecksums(baselineDir);
+  if (checksums.corrupt) {
     logger.warn(
       "Baseline integrity manifest is unreadable or invalid; skipping visual comparisons until baselines are reset or rewritten."
     );
@@ -291,42 +339,19 @@ export async function runVisualDiff(
   let failed = false;
   let maxMismatchRatio = 0;
 
-  for (const shot of screenshots) {
+  for (const { shot, baselinePath } of baselines) {
     const baseName = path.basename(shot.path);
-    const baselinePath = path.join(baselineDir, baseName);
     const diffPath = path.join(diffDir, baseName);
-    validateResolvedPathWithinBase(baselinePath, baselineDir);
     validateResolvedPathWithinBase(diffPath, diffDir);
 
-    const baselineExists = await pathExists(baselinePath);
-    if (setBaseline) {
-      const status: VisualStatus = baselineExists ? "baseline_updated" : "baseline_created";
-      logger.debug(`Writing baseline for ${shot.name} (${status})`);
-      await copyFileSafe(shot.path, baselinePath);
-
-      // Compute and store checksum for new baseline
-      const buffer = await readFile(baselinePath);
-      newChecksums[baseName] = computeSha256(buffer);
-
-      results.push({
-        name: shot.name,
-        currentPath: shot.path,
-        baselinePath,
-        diffPath: null,
-        mismatchRatio: null,
-        status
-      });
-      continue;
-    }
-
-    if (!baselineExists) {
+    if (!(await pathExists(baselinePath))) {
       throw new Error(
         `Visual baseline disappeared for ${shot.name} before comparison. ` +
           "Restore it or run with --set-baseline after reviewing the screenshot."
       );
     }
 
-    if (loadedManifest.corrupt) {
+    if (checksums.corrupt) {
       logger.warn(
         `Skipping comparison for ${shot.name} because baseline integrity metadata is corrupt.`
       );
@@ -343,7 +368,7 @@ export async function runVisualDiff(
     }
 
     // Decode the exact bytes verified here, even if the file changes afterward.
-    const expectedHash = newChecksums[baseName];
+    const expectedHash = checksums.current[baseName];
     const baselineBytes = await readFile(baselinePath);
     const actualHash = computeSha256(baselineBytes);
     if (expectedHash !== undefined && actualHash !== expectedHash) {
@@ -365,8 +390,8 @@ export async function runVisualDiff(
     }
 
     if (expectedHash === undefined) {
-      newChecksums[baseName] = actualHash;
-      backfilledChecksums += 1;
+      checksums.current[baseName] = actualHash;
+      checksums.backfilled += 1;
     }
 
     const currentPng = PNG.sync.read(await readFile(shot.path));
@@ -414,23 +439,7 @@ export async function runVisualDiff(
     });
   }
 
-  for (const [fileName] of Object.entries(newChecksums)) {
-    const baselinePath = path.join(baselineDir, fileName);
-    validateResolvedPathWithinBase(baselinePath, baselineDir);
-    if (!(await pathExists(baselinePath))) {
-      delete newChecksums[fileName];
-    }
-  }
-
-  // Security: Save updated manifest with checksums only if changes were detected.
-  const changed = checksumsSignature(existingChecksums) !== checksumsSignature(newChecksums);
-  if (Object.keys(newChecksums).length > 0 && changed) {
-    await saveManifest(baselineDir, newChecksums);
-    logger.debug(
-      `Updated baseline integrity manifest with ${Object.keys(newChecksums).length} checksums` +
-        (backfilledChecksums > 0 ? ` (${backfilledChecksums} backfilled)` : "")
-    );
-  }
+  await saveChecksums(baselineDir, checksums, logger);
 
   return {
     results,
@@ -438,4 +447,21 @@ export async function runVisualDiff(
     failed,
     maxMismatchRatio
   };
+}
+
+/** Writes the images approved by runVisualDiff. Call it once every audited page has succeeded. */
+export async function writeBaselines(
+  results: VisualDiffResult[],
+  baselineDir: string,
+  logger: Logger
+): Promise<void> {
+  await ensureDir(baselineDir);
+  const checksums = await loadChecksums(baselineDir);
+  for (const { name, currentPath, baselinePath, status } of results) {
+    validateResolvedPathWithinBase(baselinePath, baselineDir);
+    logger.debug(`Writing baseline for ${name} (${status})`);
+    await copyFileSafe(currentPath, baselinePath);
+    checksums.current[path.basename(baselinePath)] = computeSha256(await readFile(baselinePath));
+  }
+  await saveChecksums(baselineDir, checksums, logger);
 }

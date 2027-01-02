@@ -4,6 +4,7 @@ import { readdir, readFile, unlink } from "node:fs/promises";
 import type { Config, UrlTarget } from "../config/schema.js";
 import { ensureDir, pathExists, writeJson } from "../utils/fs.js";
 import { resolveAuditedTarget, type TargetResolutionPolicy, UsageError } from "../utils/url.js";
+import type { VisualDiffResult } from "../runner/visualDiff.js";
 import {
   measuredMaxMismatchRatio,
   type StepStatus,
@@ -34,6 +35,7 @@ export interface TargetAuditResult {
   target: ResolvedAuditTarget;
   summary: Summary;
   summaryV2: SummaryV2;
+  visualResults: VisualDiffResult[];
 }
 
 export interface TrendNumericDelta {

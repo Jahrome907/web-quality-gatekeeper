@@ -4,7 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
-import { calculateMismatchRatio, runVisualDiff } from "../src/runner/visualDiff.js";
+import { calculateMismatchRatio, runVisualDiff, writeBaselines } from "../src/runner/visualDiff.js";
 
 function setPixel(png: PNG, x: number, y: number, rgba: [number, number, number, number]) {
   const idx = (png.width * y + x) * 4;
@@ -99,7 +99,7 @@ describe("runVisualDiff", () => {
     }
   });
 
-  it("creates baseline artifacts only when setBaseline is true", async () => {
+  it("creates approved baselines and their manifest", async () => {
     const { tempDir, baselineDir, diffDir, currentDir } = await createWorkspace();
     const logger = createLogger();
 
@@ -127,6 +127,13 @@ describe("runVisualDiff", () => {
         mismatchRatio: null,
         status: "baseline_created"
       });
+      await expect(stat(path.join(baselineDir, "home.png"))).rejects.toThrow();
+
+      await writeBaselines(summary.results, baselineDir, logger);
+
+      expect(await readFile(path.join(baselineDir, "home.png"))).toEqual(
+        await readFile(currentPath)
+      );
 
       const manifestRaw = await readFile(path.join(baselineDir, "baseline-manifest.json"), "utf8");
       const manifest = JSON.parse(manifestRaw) as { checksums: Record<string, string> };
@@ -136,7 +143,7 @@ describe("runVisualDiff", () => {
     }
   });
 
-  it("updates baseline when setBaseline is true", async () => {
+  it("replaces an approved baseline", async () => {
     const { tempDir, baselineDir, diffDir, currentDir } = await createWorkspace();
     const logger = createLogger();
 
@@ -170,6 +177,10 @@ describe("runVisualDiff", () => {
 
       expect(summary.results[0]?.status).toBe("baseline_updated");
       expect(summary.results[0]?.diffPath).toBeNull();
+
+      await writeBaselines(summary.results, baselineDir, logger);
+
+      expect(await readFile(baselinePath)).toEqual(await readFile(currentPath));
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }

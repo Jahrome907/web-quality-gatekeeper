@@ -1,6 +1,6 @@
 import path from "node:path";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatSummaryAsMarkdown } from "../src/report/markdown.js";
@@ -203,6 +203,69 @@ describe("output bundle orchestration", () => {
     expect(corrupt.summaryV2.trend.insights.map(({ id }) => id)).not.toContain(
       "trend:visual-regression"
     );
+  });
+
+  it("replaces baselines only after every page succeeds", async () => {
+    const root = await mkdtemp(path.join(process.cwd(), ".tmp-output-orchestration-"));
+    roots.push(root);
+    const baselineDir = path.join(root, "baselines");
+    const { runAudit } = await import("../src/index.js");
+    mockLoadConfig.mockResolvedValue(
+      config({
+        toggles: { a11y: false, perf: false, visual: true },
+        urls: [
+          { name: "first", url: "http://127.0.0.1:4173/first" },
+          { name: "second", url: "http://127.0.0.1:4173/second" }
+        ]
+      })
+    );
+    const approve = () =>
+      runAudit(undefined, {
+        config: "ignored.json",
+        out: path.join(root, "artifacts"),
+        baselineDir,
+        setBaseline: true,
+        failOnA11y: true,
+        failOnPerf: true,
+        failOnVisual: true,
+        verbose: false,
+        allowInternalTargets: true
+      });
+    const readBaselines = async () => {
+      const files = (await readdir(baselineDir, { recursive: true })).filter((file) =>
+        path.extname(file)
+      );
+      return Promise.all(
+        files
+          .sort()
+          .map(async (file) => [file, await readFile(path.join(baselineDir, file), "hex")])
+      );
+    };
+
+    await approve();
+    const approved = await readBaselines();
+    expect(approved).toHaveLength(4);
+
+    const image = new PNG({ width: 1, height: 1 });
+    image.data.set([0, 0, 0, 255]);
+    let secondPageFails = true;
+    mockCaptureScreenshots.mockImplementation(
+      async (_page: object, url: string, _config: object, screenshotDir: string) => {
+        if (secondPageFails && url.endsWith("/second")) throw new Error("second page failed");
+        await mkdir(screenshotDir, { recursive: true });
+        const screenshotPath = path.join(screenshotDir, "home.png");
+        await writeFile(screenshotPath, PNG.sync.write(image));
+        return [{ name: "home", path: screenshotPath, url, fullPage: true }];
+      }
+    );
+    await expect(approve()).rejects.toThrow("second page failed");
+    expect(await readBaselines()).toEqual(approved);
+
+    secondPageFails = false;
+    await approve();
+    const replaced = await readBaselines();
+    expect(replaced.map(([file]) => file)).toEqual(approved.map(([file]) => file));
+    replaced.forEach(([, content], index) => expect(content).not.toBe(approved[index]?.[1]));
   });
 
   it("publishes only current targets and enabled-check evidence with final output paths", async () => {
