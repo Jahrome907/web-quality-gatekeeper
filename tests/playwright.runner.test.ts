@@ -278,6 +278,7 @@ describe("playwright runner", () => {
     });
     expect(page.on).toHaveBeenCalledWith("console", expect.any(Function));
     expect(page.on).toHaveBeenCalledWith("request", expect.any(Function));
+    expect(page.waitForTimeout).toHaveBeenCalledWith(250);
     expect(mockLaunch).toHaveBeenCalledTimes(1);
     expect(mockRetry).toHaveBeenCalledWith(
       expect.any(Function),

@@ -2,7 +2,7 @@
   "timeouts": {
     "navigationMs": 30000,
     "actionMs": 10000,
-    "waitAfterLoadMs": 500
+    "waitAfterLoadMs": 0
   },
   "playwright": {
     "viewport": {

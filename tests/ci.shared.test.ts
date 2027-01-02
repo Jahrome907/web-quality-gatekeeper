@@ -208,10 +208,15 @@ describe("ci shared helpers", () => {
 
   it("honors an explicit fixture server port", async () => {
     const { closeFixtureServer, startFixtureServer } = await loadCiShared();
-    const { server, url } = await startFixtureServer(undefined, { port: 4017 });
+    const probe = await startFixtureServer();
+    await closeFixtureServer(probe.server);
+    const port = Number(new URL(probe.url).port);
+    expect(port).toBeGreaterThan(0);
+    const { server, url } = await startFixtureServer(undefined, { port });
 
     try {
-      expect(url).toBe("http://127.0.0.1:4017");
+      expect(url).toBe(`http://127.0.0.1:${port}`);
+      expect(server.address()).toMatchObject({ port });
     } finally {
       await closeFixtureServer(server);
     }

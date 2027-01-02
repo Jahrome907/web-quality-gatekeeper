@@ -690,31 +690,32 @@ describe("CLI integration", () => {
     );
   }, 15000);
 
+  async function auditFormat(format: "json" | "md" | "json-v2" | "html") {
+    const modeRoot = await mkdtemp(path.join(ROOT, `.tmp-int-format-${format}-`));
+    const modeOutDir = path.join(modeRoot, "artifacts");
+    try {
+      const run = await runCli(cliPath, buildAuditArgsWithOut(modeOutDir, ["--format", format]));
+      expectCliSuccess(run, "CLI audit");
+      const reportPath = path.join(modeOutDir, "report.html");
+      expect(existsSync(reportPath)).toBe(true);
+      expect(existsSync(path.join(modeOutDir, "summary.json"))).toBe(true);
+      expect(existsSync(path.join(modeOutDir, "summary.v2.json"))).toBe(true);
+      const html = format === "html" ? await readFile(reportPath, "utf8") : null;
+      return { ...run, reportPath, html };
+    } finally {
+      await rm(modeRoot, { recursive: true, force: true });
+    }
+  }
+
   it(
     "prints v1 JSON summary to stdout for --format json",
     async () => {
-      const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-format-json-"));
-      const modeOutDir = path.join(modeRoot, "artifacts");
-
-      try {
-        const run = await runCli(
-          cliPath,
-          buildAuditArgsWithOut(modeOutDir, ["--format", "json"]),
-          AUDIT_RUN_TIMEOUT_MS
-        );
-        expectCliSuccess(run, "CLI audit");
-        const parsed = JSON.parse(run.stdout) as Record<string, unknown>;
-        expect(parsed).toHaveProperty("schemaVersion");
-        expect(parsed).toHaveProperty("$schema");
-        expect(parsed).toHaveProperty("overallStatus");
-        expect(parsed).toHaveProperty("artifacts");
-
-        expect(existsSync(path.join(modeOutDir, "summary.json"))).toBe(true);
-        expect(existsSync(path.join(modeOutDir, "summary.v2.json"))).toBe(true);
-        expect(existsSync(path.join(modeOutDir, "report.html"))).toBe(true);
-      } finally {
-        await rm(modeRoot, { recursive: true, force: true });
-      }
+      const { stdout } = await auditFormat("json");
+      const parsed = JSON.parse(stdout) as Record<string, unknown>;
+      expect(parsed).toHaveProperty("schemaVersion");
+      expect(parsed).toHaveProperty("$schema");
+      expect(parsed).toHaveProperty("overallStatus");
+      expect(parsed).toHaveProperty("artifacts");
     },
     AUDIT_TEST_TIMEOUT_MS
   );
@@ -722,26 +723,10 @@ describe("CLI integration", () => {
   it(
     "prints markdown summary to stdout for --format md",
     async () => {
-      const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-format-md-"));
-      const modeOutDir = path.join(modeRoot, "artifacts");
-
-      try {
-        const run = await runCli(
-          cliPath,
-          buildAuditArgsWithOut(modeOutDir, ["--format", "md"]),
-          AUDIT_RUN_TIMEOUT_MS
-        );
-        expectCliSuccess(run, "CLI audit");
-        expect(run.stdout).toContain("# Web Quality Gatekeeper Report");
-        expect(run.stdout).toContain("| Step | Status | Badge |");
-        expect(() => JSON.parse(run.stdout)).toThrow();
-
-        expect(existsSync(path.join(modeOutDir, "summary.json"))).toBe(true);
-        expect(existsSync(path.join(modeOutDir, "summary.v2.json"))).toBe(true);
-        expect(existsSync(path.join(modeOutDir, "report.html"))).toBe(true);
-      } finally {
-        await rm(modeRoot, { recursive: true, force: true });
-      }
+      const { stdout } = await auditFormat("md");
+      expect(stdout).toContain("# Web Quality Gatekeeper Report");
+      expect(stdout).toContain("| Step | Status | Badge |");
+      expect(() => JSON.parse(stdout)).toThrow();
     },
     AUDIT_TEST_TIMEOUT_MS
   );
@@ -749,26 +734,10 @@ describe("CLI integration", () => {
   it(
     "prints aggregate summary v2 JSON to stdout for --format json-v2",
     async () => {
-      const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-format-json-v2-"));
-      const modeOutDir = path.join(modeRoot, "artifacts");
-
-      try {
-        const run = await runCli(
-          cliPath,
-          buildAuditArgsWithOut(modeOutDir, ["--format", "json-v2"]),
-          AUDIT_RUN_TIMEOUT_MS
-        );
-        expectCliSuccess(run, "CLI audit");
-        const parsed = JSON.parse(run.stdout) as { schemaVersion?: string; pages?: unknown[] };
-        expect(parsed.schemaVersion).toBe("2.3.0");
-        expect(Array.isArray(parsed.pages)).toBe(true);
-
-        expect(existsSync(path.join(modeOutDir, "summary.json"))).toBe(true);
-        expect(existsSync(path.join(modeOutDir, "summary.v2.json"))).toBe(true);
-        expect(existsSync(path.join(modeOutDir, "report.html"))).toBe(true);
-      } finally {
-        await rm(modeRoot, { recursive: true, force: true });
-      }
+      const { stdout } = await auditFormat("json-v2");
+      const parsed = JSON.parse(stdout) as { schemaVersion?: string; pages?: unknown[] };
+      expect(parsed.schemaVersion).toBe("2.3.0");
+      expect(Array.isArray(parsed.pages)).toBe(true);
     },
     AUDIT_TEST_TIMEOUT_MS
   );
@@ -809,61 +778,25 @@ describe("CLI integration", () => {
     MULTI_AUDIT_TEST_TIMEOUT_MS
   );
 
-  it(
-    "report.html contains expected heading",
-    async () => {
-      const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-report-heading-"));
-      const modeOutDir = path.join(modeRoot, "artifacts");
+  describe("explicit HTML output", () => {
+    let result: Awaited<ReturnType<typeof auditFormat>>;
 
-      try {
-        const run = await runCli(
-          cliPath,
-          buildAuditArgsWithOut(modeOutDir, ["--format", "html"]),
-          AUDIT_RUN_TIMEOUT_MS
-        );
-        expectCliSuccess(run, "CLI audit");
+    beforeAll(async () => {
+      result = await auditFormat("html");
+    }, AUDIT_TEST_TIMEOUT_MS);
 
-        const reportPath = path.join(modeOutDir, "report.html");
-        expect(existsSync(reportPath)).toBe(true);
-        const html = await readFile(reportPath, "utf8");
-        expect(html).toContain("Web Quality Gatekeeper");
-      } finally {
-        await rm(modeRoot, { recursive: true, force: true });
-      }
-    },
-    AUDIT_TEST_TIMEOUT_MS
-  );
+    it("keeps stdout clean and writes html report for --format html", () => {
+      expect(result.stdout.trim()).toBe("");
+      expect(result.stderr).toContain(`Report: ${result.reportPath}`);
+      expect(result.html).toContain("<html");
+      expect(result.html).toContain("Web Quality Gatekeeper");
+    });
 
-  it(
-    "keeps stdout clean and writes html report for --format html",
-    async () => {
-      const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-format-html-"));
-      const modeOutDir = path.join(modeRoot, "artifacts");
-
-      try {
-        const run = await runCli(
-          cliPath,
-          buildAuditArgsWithOut(modeOutDir, ["--format", "html"]),
-          AUDIT_RUN_TIMEOUT_MS
-        );
-        expectCliSuccess(run, "CLI audit");
-        expect(run.stdout.trim()).toBe("");
-
-        const reportPath = path.join(modeOutDir, "report.html");
-        expect(existsSync(reportPath)).toBe(true);
-        expect(run.stderr).toContain(`Report: ${reportPath}`);
-        expect(existsSync(path.join(modeOutDir, "summary.json"))).toBe(true);
-        expect(existsSync(path.join(modeOutDir, "summary.v2.json"))).toBe(true);
-
-        const html = await readFile(reportPath, "utf8");
-        expect(html).toContain("<html");
-        expect(html).toContain("Web Quality Gatekeeper");
-      } finally {
-        await rm(modeRoot, { recursive: true, force: true });
-      }
-    },
-    AUDIT_TEST_TIMEOUT_MS
-  );
+    it("report.html contains expected heading", () => {
+      expect(result.html).toContain("Web Quality Gatekeeper");
+      expect(result.html?.match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(new URL(baseUrl).href);
+    });
+  });
 
   it("prints version with --version flag", () => {
     const output = execFileSync("node", [cliPath, "--version"], {
