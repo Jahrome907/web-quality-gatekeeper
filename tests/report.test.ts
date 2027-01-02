@@ -288,6 +288,25 @@ describe("buildHtmlReport", () => {
     expect(html).toContain('aria-label="Image preview"');
   });
 
+  it.each(["report.html", "pages/01-home/report.html"])(
+    "preserves literal baseline folder names in the slider and zoom links of %s",
+    (reportPath) => {
+      const report = structuredClone(summary);
+      const baseline = "../Proof #1/50% %23 café/home.png";
+      report.visual!.results[0]!.baselinePath = baseline;
+      const html = buildHtmlReport(report, { reportPath });
+      const root = new URL("file:///checkout/artifacts/");
+      const links = [...html.matchAll(/(?:src|data-preview-src)="([^"]*Proof[^"]*)"/g)];
+      expect(links).toHaveLength(3);
+      for (const [, src] of links) {
+        const image = new URL(src!, new URL(reportPath, root));
+        expect(image.hash).toBe("");
+        expect(decodeURIComponent(image.pathname)).toBe("/checkout/Proof #1/50% %23 café/home.png");
+      }
+      expect(report.visual!.results[0]!.baselinePath).toBe(baseline);
+    }
+  );
+
   it("rebases local bundle assets for a per-page report without changing external URLs or fragments", () => {
     const html = buildHtmlReport(
       {

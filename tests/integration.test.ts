@@ -6,7 +6,7 @@ import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { resolveBrowserExecutablePath } from "../src/utils/browserExecutable.js";
 import {
@@ -376,7 +376,8 @@ describe("CLI integration", () => {
   it(
     "requires an explicit visual baseline, compares it, and reports a changed page",
     async () => {
-      const visualRoot = await mkdtemp(path.join(ROOT, ".tmp-int-visual-lifecycle-"));
+      // Spaces and a literal hash exercise file URL encoding in downloaded checkout paths.
+      const visualRoot = await mkdtemp(path.join(ROOT, ".tmp-int-visual-lifecycle-# "));
       const fixtureRoot = visualRoot;
       const fixturePath = path.join(fixtureRoot, "index.html");
       const configPath = path.join(visualRoot, "visual-config.json");
@@ -509,7 +510,8 @@ describe("CLI integration", () => {
         const browser = await chromium.launch(executablePath ? { executablePath } : {});
         try {
           const page = await browser.newPage({ reducedMotion: "reduce" });
-          await page.goto(pathToFileURL(path.join(changedOutDir, "report.html")).href);
+          const originalReport = path.join(changedOutDir, "report.html");
+          await page.goto(pathToFileURL(originalReport).href);
           const link = page.getByRole("link", { name: "Visual comparison", exact: true });
           const details = page.locator("#visual-comparisons");
           await link.press("Enter");
@@ -522,7 +524,23 @@ describe("CLI integration", () => {
 
           const download = path.join(visualRoot, "download", "artifacts");
           await cp(changedOutDir, download, { recursive: true });
-          await page.goto(pathToFileURL(path.join(download, "report.html")).href);
+          const copiedReport = path.join(download, "report.html");
+
+          // The baseline is outside the bundle, so only the original report can reach it.
+          await page.getByText("Compare images", { exact: true }).click();
+          for (const [slot, expected] of [
+            ["current", path.join(changedOutDir, screenshotPath!)],
+            ["baseline", path.join(baselineDir, path.basename(screenshotPath!))]
+          ] as const) {
+            const image = page.locator(`wqg-compare img[slot="${slot}"]`);
+            const src = await image.getAttribute("src");
+            expect(src).toBeTruthy();
+            expect(fileURLToPath(new URL(src!, pathToFileURL(originalReport)))).toBe(expected);
+            expect(existsSync(new URL(src!, pathToFileURL(copiedReport)))).toBe(slot === "current");
+            await image.evaluate((element: HTMLImageElement) => element.decode());
+          }
+
+          await page.goto(pathToFileURL(copiedReport).href);
           await link.press("Enter");
           await page.getByText("Compare images", { exact: true }).click();
           await page
