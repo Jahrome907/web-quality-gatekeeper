@@ -12,7 +12,11 @@ import {
 } from "./runner/playwright.js";
 import { runAxeScan } from "./runner/axe.js";
 import { loadLighthouse, runLighthouseAudit } from "./runner/lighthouse.js";
-import { runVisualDiff, type VisualDiffRuntimeOptions } from "./runner/visualDiff.js";
+import {
+  runVisualDiff,
+  writeBaselines,
+  type VisualDiffRuntimeOptions
+} from "./runner/visualDiff.js";
 import * as summaryReport from "./report/summary.js";
 import { buildHtmlReport } from "./report/html.js";
 import { aggregateInsights, buildInsights } from "./report/insights.js";
@@ -452,7 +456,8 @@ async function runTargetAudit(params: {
   return {
     target: publishedTarget,
     summary,
-    summaryV2
+    summaryV2,
+    visualResults: visualSummary?.results ?? []
   };
 }
 
@@ -664,6 +669,13 @@ export async function runAudit(
     if (trendSettings.enabled) {
       await writeJson(trendHistoryJsonPath, summaryV2.trend.history);
       await writeText(trendDashboardHtmlPath, buildTrendDashboardHtml(summaryV2.trend));
+    }
+
+    // A page or report that fails must leave every existing baseline in place.
+    if (options.setBaseline && config.toggles.visual) {
+      for (const { target, visualResults } of results) {
+        await writeBaselines(visualResults, target.baselineDir, logger);
+      }
     }
 
     await bundle.complete(async () => {
