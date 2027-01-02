@@ -100,6 +100,8 @@ The CLI uses packaged defaults, applies any selected policy, then reads your `--
 
 The default screenshot follows the audited URL (`@target`). Use a path beginning with a single `/` to capture a particular route.
 
+Every capture is saved to its own file. Configured names are kept, and duplicates and gallery images get a numeric suffix.
+
 Use one output directory per sequential audit stream. Completed runs replace only
 previously recorded generated files; unrelated files and trend history are preserved.
 Keep baselines outside the output directory. If an older output directory has no

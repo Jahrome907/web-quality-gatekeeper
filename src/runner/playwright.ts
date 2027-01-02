@@ -833,19 +833,20 @@ function buildSegmentOffsets(
   return Array.from(offsets).sort((left, right) => left - right);
 }
 
-function createUniqueScreenshotBaseName(name: string, seen: Map<string, number>): string {
-  const sanitized = sanitizeName(name) || "screenshot";
-  const previousCount = seen.get(sanitized) ?? 0;
-  seen.set(sanitized, previousCount + 1);
-  return previousCount === 0
-    ? sanitized
-    : `${sanitized}-${String(previousCount + 1).padStart(2, "0")}`;
+function claimScreenshotBaseName(base: string, reserved: Set<string>): string {
+  let candidate = base;
+  for (let suffix = 2; reserved.has(candidate); suffix += 1) {
+    candidate = `${base}-${String(suffix).padStart(2, "0")}`;
+  }
+  reserved.add(candidate);
+  return candidate;
 }
 
 async function captureViewportSegments(
   page: Page,
   shot: ScreenshotDefinition,
   screenshotBaseName: string,
+  reserved: Set<string>,
   outDir: string,
   url: string,
   maxScreenshotsPerPath: number
@@ -864,7 +865,8 @@ async function captureViewportSegments(
     await page.waitForTimeout(120);
     assertNoBlockedBrowserRequest(page);
 
-    const filename = `${screenshotBaseName}--vp-${String(index + 1).padStart(2, "0")}.png`;
+    const segment = `${screenshotBaseName}--vp-${String(index + 1).padStart(2, "0")}`;
+    const filename = `${claimScreenshotBaseName(segment, reserved)}.png`;
     const filePath = path.join(outDir, filename);
     validateResolvedPathWithinBase(filePath, outDir);
     await page.screenshot({ path: filePath, fullPage: false, animations: "disabled" });
@@ -900,9 +902,14 @@ export async function captureScreenshots(
   const maxScreenshotsPerPath = config.screenshotGallery?.maxScreenshotsPerPath ?? 12;
 
   const results: ScreenshotResult[] = [];
-  const seenBaseNames = new Map<string, number>();
-  for (const shot of config.screenshots) {
-    const screenshotBaseName = createUniqueScreenshotBaseName(shot.name, seenBaseNames);
+  // Reserve configured names before duplicates, and all primary captures before variable galleries.
+  const requested = config.screenshots.map((shot) => sanitizeName(shot.name) || "screenshot");
+  const reserved = new Set(requested);
+  const baseNames = requested.map((base, index) =>
+    requested.indexOf(base) === index ? base : claimScreenshotBaseName(base, reserved)
+  );
+  for (const [index, shot] of config.screenshots.entries()) {
+    const screenshotBaseName = baseNames[index]!;
     const result = await captureScreenshot(
       page,
       baseUrl,
@@ -921,6 +928,7 @@ export async function captureScreenshots(
         page,
         shot,
         screenshotBaseName,
+        reserved,
         outDir,
         result.url,
         maxScreenshotsPerPath
