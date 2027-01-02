@@ -7,6 +7,8 @@ const { mockLookup } = vi.hoisted(() => ({
   mockLookup: vi.fn()
 }));
 const mockLoadConfig = vi.fn();
+const mockLoadPlaywright = vi.fn();
+const mockLoadLighthouse = vi.fn();
 const mockOpenPage = vi.fn();
 const mockRunPlaywrightLifecycle = vi.fn();
 const mockCaptureScreenshots = vi.fn();
@@ -31,6 +33,7 @@ vi.mock("../src/config/loadConfig.js", () => ({
   loadConfig: mockLoadConfig
 }));
 vi.mock("../src/runner/playwright.js", () => ({
+  loadPlaywright: mockLoadPlaywright,
   openPage: mockOpenPage,
   runPlaywrightLifecycle: mockRunPlaywrightLifecycle,
   captureScreenshots: mockCaptureScreenshots,
@@ -41,6 +44,7 @@ vi.mock("../src/runner/axe.js", () => ({
   runAxeScan: mockRunAxeScan
 }));
 vi.mock("../src/runner/lighthouse.js", () => ({
+  loadLighthouse: mockLoadLighthouse,
   runLighthouseAudit: mockRunLighthouseAudit
 }));
 vi.mock("../src/runner/visualDiff.js", () => ({
@@ -463,6 +467,8 @@ describe("runAudit orchestration", () => {
       expect.anything()
     );
     expect(mockRunLighthouseAudit).toHaveBeenCalledTimes(1);
+    expect(mockLoadPlaywright).toHaveBeenCalledBefore(mockPrepareOutputBundle);
+    expect(mockLoadLighthouse).toHaveBeenCalledBefore(mockPrepareOutputBundle);
     expect(mockRunLighthouseAudit).toHaveBeenCalledWith(
       "https://www.example.com/",
       outDir,
@@ -506,6 +512,11 @@ describe("runAudit orchestration", () => {
       path.join(outDir, "report.html"),
       "<html>report</html>"
     );
+    const writes = [...mockWriteJson.mock.calls, ...mockWriteText.mock.calls];
+    for (const artifact of ["summary.json", "summary.v2.json", "report.html"]) {
+      expect(writes.filter(([file]) => file === path.join(outDir, artifact))).toHaveLength(1);
+    }
+    expect(mockBuildHtmlReport).toHaveBeenCalledOnce();
 
     const summaryArgs = mockBuildSummary.mock.calls[0]![0];
     expect(summaryArgs.url).toBe("https://www.example.com/");
@@ -585,6 +596,8 @@ describe("runAudit orchestration", () => {
     });
 
     expect(mockRunAxeScan).not.toHaveBeenCalled();
+    expect(mockLoadPlaywright).toHaveBeenCalledOnce();
+    expect(mockLoadLighthouse).not.toHaveBeenCalled();
     expect(mockRunLighthouseAudit).not.toHaveBeenCalled();
     expect(mockRunVisualDiff).not.toHaveBeenCalled();
     const summaryArgs = mockBuildSummary.mock.calls[0]![0];
@@ -811,6 +824,27 @@ describe("runAudit orchestration", () => {
     expect(writeTrendSnapshot).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the previous bundle untouched if an enabled engine cannot load", async () => {
+    mockLoadConfig.mockResolvedValue(createFullConfig());
+    mockLoadLighthouse.mockRejectedValueOnce(new Error("Lighthouse could not load"));
+
+    const { runAudit } = await import("../src/index.js");
+    await expect(
+      runAudit("https://example.com", {
+        out: "artifacts",
+        baselineDir: "baselines",
+        setBaseline: false,
+        failOnA11y: true,
+        failOnPerf: true,
+        failOnVisual: true,
+        verbose: false
+      })
+    ).rejects.toThrow("Lighthouse could not load");
+
+    expect(mockPrepareOutputBundle).not.toHaveBeenCalled();
+    expect(mockOpenPage).not.toHaveBeenCalled();
+  });
+
   it("fails fast on invalid config loading without opening browser", async () => {
     mockLoadConfig.mockRejectedValue(new Error("Invalid config"));
 
@@ -829,6 +863,8 @@ describe("runAudit orchestration", () => {
       })
     ).rejects.toThrow("Invalid config");
 
+    expect(mockLoadPlaywright).not.toHaveBeenCalled();
+    expect(mockLoadLighthouse).not.toHaveBeenCalled();
     expect(mockOpenPage).not.toHaveBeenCalled();
   });
 });

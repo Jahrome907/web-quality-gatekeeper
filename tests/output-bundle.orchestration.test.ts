@@ -17,6 +17,7 @@ vi.mock("../src/config/loadConfig.js", () => ({
   loadConfig: mockLoadConfig
 }));
 vi.mock("../src/runner/playwright.js", () => ({
+  loadPlaywright: vi.fn(),
   runPlaywrightLifecycle: async (
     url: string,
     _config: unknown,
@@ -55,6 +56,7 @@ vi.mock("../src/runner/axe.js", () => ({
   runAxeScan: mockRunAxeScan
 }));
 vi.mock("../src/runner/lighthouse.js", () => ({
+  loadLighthouse: vi.fn(),
   runLighthouseAudit: mockRunLighthouseAudit
 }));
 
@@ -234,7 +236,7 @@ describe("output bundle orchestration", () => {
       await readFile(path.join(outDir, "summary.v2.json"), "utf8")
     ) as {
       pages: Array<{
-        artifacts: { summary: string };
+        artifacts: { summary: string; summaryV2: string; report: string };
         details: { screenshots: Array<{ path: string }> };
       }>;
     };
@@ -246,6 +248,12 @@ describe("output bundle orchestration", () => {
       "pages/01-first/screenshots/home.png",
       "pages/02-second/screenshots/home.png"
     ]);
+    for (const { artifacts, details } of firstSummary.pages) {
+      expect(existsSync(path.join(outDir, artifacts.summary))).toBe(true);
+      expect(existsSync(path.join(outDir, artifacts.report))).toBe(true);
+      const detailFile = await readFile(path.join(outDir, artifacts.summaryV2), "utf8");
+      expect(JSON.parse(detailFile)).toEqual(details);
+    }
     const firstPageReportPath = path.join(outDir, "pages", "01-first", "report.html");
     const firstPageReport = await readFile(firstPageReportPath, "utf8");
     const screenshotReference = firstPageReport.match(
