@@ -313,6 +313,7 @@ interface OpenPageNavigationResult {
 
 interface BlockedRequestState {
   error: Error | null;
+  documentError: Error | null;
 }
 
 const blockedRequestStates = new WeakMap<Page, BlockedRequestState>();
@@ -334,13 +335,47 @@ function recordBlockedRequest(state: BlockedRequestState, error: unknown): void 
 }
 
 function takeBlockedRequestError(state: BlockedRequestState | null | undefined): Error | null {
-  if (!state?.error) {
+  if (!state) {
     return null;
   }
 
-  const blockedError = state.error;
+  // Preserve the original policy or resolver error when blocking also aborts a navigation.
+  const blockedError = state.error ?? state.documentError;
   state.error = null;
+  state.documentError = null;
   return blockedError;
+}
+
+function navigationFailure(reason: string, url: string): Error {
+  return new Error(`Browser navigation failed with ${reason} for ${sanitizeUrlForDisplay(url)}`);
+}
+
+function isMainNavigation(page: Page, request: Request): boolean {
+  if (!request.isNavigationRequest()) return false;
+  try {
+    return request.frame() === page.mainFrame();
+  } catch {
+    // Playwright can announce a navigation before its child frame exists.
+    return false;
+  }
+}
+
+// A document can replace itself after goto() resolves, including while waiting for a
+// selector or taking a screenshot. Surface those failures at the same audit checkpoints.
+function watchDocumentFailures(page: Page, state: BlockedRequestState): void {
+  page.on("response", (response) => {
+    const status = response.status();
+    if (status >= 400 && isMainNavigation(page, response.request())) {
+      state.documentError ??= navigationFailure(`HTTP ${status}`, response.url());
+    }
+  });
+  page.on("requestfailed", (request) => {
+    if (!isMainNavigation(page, request)) return;
+    const reason = request.failure()?.errorText;
+    // Chromium cancels a pending navigation when another one supersedes it.
+    if (reason === "net::ERR_ABORTED") return;
+    state.documentError ??= navigationFailure(reason || "a network error", request.url());
+  });
 }
 
 function assertSuccessfulNavigationResponse(
@@ -357,9 +392,7 @@ function assertSuccessfulNavigationResponse(
 
   const status = response.status();
   if (status >= 400) {
-    throw new Error(
-      `Browser navigation failed with HTTP ${status} for ${sanitizeUrlForDisplay(response.url() || requestedUrl)}`
-    );
+    throw navigationFailure(`HTTP ${status}`, response.url() || requestedUrl);
   }
 }
 
@@ -379,6 +412,13 @@ async function runWithBlockedRequestHandling<T>(page: Page, action: () => Promis
   } catch (error) {
     throw takeBlockedRequestError(state) ?? toError(error, "Browser request failed");
   }
+}
+
+// A timed-out attempt can still receive its error response while the next attempt waits.
+// That response belongs to the abandoned navigation.
+function discardAbandonedNavigationFailure(page: Page): void {
+  const state = blockedRequestStates.get(page);
+  if (state) state.documentError = null;
 }
 
 export function assertNoBlockedBrowserRequest(page: Page): void {
@@ -421,7 +461,7 @@ async function launchNavigatedPage(
   const extraHeaders = auth?.headers && Object.keys(auth.headers).length > 0 ? auth.headers : null;
   let context: BrowserContext | null = null;
   let page: Page | null = null;
-  const blockedRequestState: BlockedRequestState = { error: null };
+  const blockedRequestState: BlockedRequestState = { error: null, documentError: null };
   const activePinnedHosts = resolverSnapshot.pinnedHosts;
   const pendingResolverVerifications = new Map<string, Promise<VerifiedAuditTarget | null>>();
   const navigationTargetVerifier = new NavigationTargetVerifier(logger, options.targetPolicy, {
@@ -503,6 +543,7 @@ async function launchNavigatedPage(
     const createdPage = await context.newPage();
     page = createdPage;
     blockedRequestStates.set(createdPage, blockedRequestState);
+    watchDocumentFailures(createdPage, blockedRequestState);
     if (options.targetPolicy?.observeUrl) {
       pageUrlObservers.set(createdPage, options.targetPolicy.observeUrl);
     }
@@ -517,6 +558,7 @@ async function launchNavigatedPage(
     await retry(
       () =>
         runWithBlockedRequestHandling(createdPage, async () => {
+          discardAbandonedNavigationFailure(createdPage);
           const response = await createdPage.goto(navigationUrl, { waitUntil: "load" });
           assertSuccessfulNavigationResponse(response, navigationUrl);
         }),
@@ -717,6 +759,7 @@ async function captureScreenshot(
   await retry(
     () =>
       runWithBlockedRequestHandling(page, async () => {
+        discardAbandonedNavigationFailure(page);
         const response = await page.goto(url, { waitUntil: "load" });
         assertSuccessfulNavigationResponse(response, url);
       }),

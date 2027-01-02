@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, onTestFinished } from "vitest";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -314,6 +314,61 @@ describe("CLI integration", () => {
           rm(`${missingOutDir}-baselines`, { recursive: true, force: true })
         ]);
       }
+    },
+    AUDIT_TEST_TIMEOUT_MS
+  );
+
+  it(
+    "refuses to baseline an error document reached after screenshot navigation loads",
+    async () => {
+      const root = await mkdtemp(path.join(ROOT, ".tmp-int-late-navigation-"));
+      onTestFinished(() => rm(root, { recursive: true, force: true }));
+      await writeFile(path.join(root, "index.html"), "<main>Home</main>");
+      await writeFile(
+        path.join(root, "checkout.html"),
+        `<script>addEventListener("load", () => setTimeout(() => location.replace("/missing?ref=private"), 80))</script>`
+      );
+      const fixture = await startFixtureServer(root);
+      onTestFinished(() => closeFixtureServer(fixture.server));
+      const config = path.join(root, "config.json");
+      const out = path.join(root, "artifacts");
+      const baselines = path.join(root, "baselines");
+      await writeFile(
+        config,
+        JSON.stringify({
+          timeouts: { waitAfterLoadMs: 0, actionMs: 5000 },
+          retries: { count: 0, delayMs: 0 },
+          toggles: { a11y: false, perf: false, visual: true },
+          screenshots: [
+            {
+              name: "checkout",
+              path: "/checkout.html",
+              fullPage: true,
+              waitForSelector: "text=Not Found"
+            }
+          ]
+        })
+      );
+      const result = await runCli(cliPath, [
+        "audit",
+        fixture.url,
+        "--config",
+        config,
+        "--out",
+        out,
+        "--baseline-dir",
+        baselines,
+        "--set-baseline"
+      ]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `Browser navigation failed with HTTP 404 for ${fixture.url}/missing`
+      );
+      expect(result.stderr).not.toContain("ref=private");
+      expect(existsSync(baselines)).toBe(false);
+      expect(existsSync(path.join(out, "summary.json"))).toBe(false);
+      const receipt = await readFile(path.join(out, ".wqg-output-manifest.json"), "utf8");
+      expect(JSON.parse(receipt).status).toBe("incomplete");
     },
     AUDIT_TEST_TIMEOUT_MS
   );
@@ -737,6 +792,31 @@ describe("CLI integration", () => {
   );
 
   it(
+    "report.html contains expected heading",
+    async () => {
+      const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-report-heading-"));
+      const modeOutDir = path.join(modeRoot, "artifacts");
+
+      try {
+        const run = await runCli(
+          cliPath,
+          buildAuditArgsWithOut(modeOutDir, ["--format", "html"]),
+          AUDIT_RUN_TIMEOUT_MS
+        );
+        expectCliSuccess(run, "CLI audit");
+
+        const reportPath = path.join(modeOutDir, "report.html");
+        expect(existsSync(reportPath)).toBe(true);
+        const html = await readFile(reportPath, "utf8");
+        expect(html).toContain("Web Quality Gatekeeper");
+      } finally {
+        await rm(modeRoot, { recursive: true, force: true });
+      }
+    },
+    AUDIT_TEST_TIMEOUT_MS
+  );
+
+  it(
     "keeps stdout clean and writes html report for --format html",
     async () => {
       const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-format-html-"));
@@ -832,31 +912,6 @@ describe("CLI integration", () => {
       await rm(modeRoot, { recursive: true, force: true });
     }
   }, 30000);
-
-  it(
-    "report.html contains expected heading",
-    async () => {
-      const modeRoot = await mkdtemp(path.join(ROOT, ".tmp-int-report-heading-"));
-      const modeOutDir = path.join(modeRoot, "artifacts");
-
-      try {
-        const run = await runCli(
-          cliPath,
-          buildAuditArgsWithOut(modeOutDir, ["--format", "html"]),
-          AUDIT_RUN_TIMEOUT_MS
-        );
-        expectCliSuccess(run, "CLI audit");
-
-        const reportPath = path.join(modeOutDir, "report.html");
-        expect(existsSync(reportPath)).toBe(true);
-        const html = await readFile(reportPath, "utf8");
-        expect(html).toContain("Web Quality Gatekeeper");
-      } finally {
-        await rm(modeRoot, { recursive: true, force: true });
-      }
-    },
-    AUDIT_TEST_TIMEOUT_MS
-  );
 
   it(
     "blocks internal targets in CI mode unless explicit override is provided",
