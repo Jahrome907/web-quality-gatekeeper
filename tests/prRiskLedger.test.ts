@@ -216,6 +216,43 @@ describe("PR Risk Ledger", () => {
     ]);
   });
 
+  it("separates skipped comparisons from measured changes on other pages", () => {
+    const summary = createSummary();
+    summary.rollup.visualFailures = 2;
+    const home = summary.pages[0]!;
+    const pricing = summary.pages[1]!;
+    home.steps.visual = "fail";
+    for (const page of [home, pricing]) {
+      const ratio = page === home ? null : 0.2;
+      page.details.visual = {
+        failed: true,
+        threshold: 0.01,
+        maxMismatchRatio: ratio ?? 0,
+        results: [
+          {
+            name: page.name,
+            status: "diffed",
+            mismatchRatio: ratio,
+            currentPath: "current.png",
+            baselinePath: "baseline.png",
+            diffPath: ratio === null ? null : "diff.png"
+          }
+        ]
+      };
+    }
+
+    const ledger = buildPrRiskLedger(summary);
+    const visual = ledger.entries.filter((entry) => entry.source === "visual");
+    expect(visual).toHaveLength(2);
+    expect(visual.find((entry) => entry.id === "visual:diff-failures")?.affectedSurfaces).toEqual([
+      "pricing (https://example.com/pricing)"
+    ]);
+    expect(visual.find((entry) => entry.id === "visual:integrity")?.affectedSurfaces).toEqual([
+      "home (https://example.com/)"
+    ]);
+    expect(createValidator(ledgerSchema)(ledger)).toBe(true);
+  });
+
   it("formats markdown from the ledger object", () => {
     const ledger = buildPrRiskLedger(createSummary());
     const markdown = formatPrRiskLedgerAsMarkdown(ledger);

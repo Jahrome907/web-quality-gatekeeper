@@ -1,13 +1,5 @@
 import path from "node:path";
-import {
-  chromium,
-  type Browser,
-  type BrowserContext,
-  type ConsoleMessage,
-  type Page,
-  type Request,
-  type Route
-} from "playwright";
+import type { Browser, BrowserContext, ConsoleMessage, Page, Request, Route } from "playwright";
 import type { Config, ScreenshotDefinition } from "../config/schema.js";
 import { ensureDir, validateResolvedPathWithinBase } from "../utils/fs.js";
 import type { Logger } from "../utils/logger.js";
@@ -47,6 +39,10 @@ export class ResolverPinningRequiredError extends Error {
 
 function resolveChromePath(): string | undefined {
   return resolveBrowserExecutablePath(process.env.CHROME_PATH);
+}
+
+export function loadPlaywright() {
+  return import("playwright");
 }
 
 export interface ScreenshotResult {
@@ -438,6 +434,7 @@ async function launchNavigatedPage(
   options: BrowserLaunchOptions,
   initialTrustedHosts: Map<string, string | null>
 ): Promise<OpenPageNavigationResult> {
+  const { chromium } = await loadPlaywright();
   logger.debug("Launching Playwright browser");
   const resolverSnapshot = createResolverLaunchSnapshot(
     initialTrustedHosts,

@@ -4,10 +4,19 @@ import { createRequire } from "node:module";
 import { loadConfig } from "./config/loadConfig.js";
 import { resolveConfigPath } from "./config/defaultConfig.js";
 import { assertSupportedVisualDiffEnvironment } from "./config/visualDiffMigration.js";
-import { captureScreenshots, resolveUrl, runPlaywrightLifecycle } from "./runner/playwright.js";
+import {
+  captureScreenshots,
+  loadPlaywright,
+  resolveUrl,
+  runPlaywrightLifecycle
+} from "./runner/playwright.js";
 import { runAxeScan } from "./runner/axe.js";
-import { runLighthouseAudit } from "./runner/lighthouse.js";
-import { runVisualDiff, type VisualDiffRuntimeOptions } from "./runner/visualDiff.js";
+import { loadLighthouse, runLighthouseAudit } from "./runner/lighthouse.js";
+import {
+  runVisualDiff,
+  writeBaselines,
+  type VisualDiffRuntimeOptions
+} from "./runner/visualDiff.js";
 import * as summaryReport from "./report/summary.js";
 import { buildHtmlReport } from "./report/html.js";
 import { aggregateInsights, buildInsights } from "./report/insights.js";
@@ -436,22 +445,19 @@ async function runTargetAudit(params: {
           insights: buildInsights(summaryV2Base)
         };
 
-  await writeJson(summaryPath, summary);
-  await writeJson(summaryV2Path, summaryV2);
-  await writeText(
-    reportPath,
-    buildHtmlReport(summaryV2, {
-      reportPath: toRelative(
-        publishedOutDir,
-        toPublishedArtifactPath(outDir, publishedOutDir, reportPath)
-      )
-    })
-  );
+  // Only multi-page audits have separate detail files. The root receives the
+  // compatibility summary, aggregate v2 summary and report in runAudit.
+  if (target.outDir !== outDir) {
+    await writeJson(summaryPath, summary);
+    await writeJson(summaryV2Path, summaryV2);
+    await writeText(reportPath, buildHtmlReport(summaryV2, { reportPath: artifacts.report }));
+  }
 
   return {
     target: publishedTarget,
     summary,
-    summaryV2
+    summaryV2,
+    visualResults: visualSummary?.results ?? []
   };
 }
 
@@ -502,6 +508,8 @@ export async function runAudit(
     validatePreservedOutputDirectory(outDir, trendHistoryDir, "Trend history directory");
   }
 
+  // Keep one-time module initialization outside the run and per-page trend timers.
+  await Promise.all([loadPlaywright(), config.toggles.perf && loadLighthouse()]);
   const bundle = await prepareOutputBundle(outDir);
   const stagedOutDir = bundle.stagingDir;
 
@@ -661,6 +669,13 @@ export async function runAudit(
     if (trendSettings.enabled) {
       await writeJson(trendHistoryJsonPath, summaryV2.trend.history);
       await writeText(trendDashboardHtmlPath, buildTrendDashboardHtml(summaryV2.trend));
+    }
+
+    // A page or report that fails must leave every existing baseline in place.
+    if (options.setBaseline && config.toggles.visual) {
+      for (const { target, visualResults } of results) {
+        await writeBaselines(visualResults, target.baselineDir, logger);
+      }
     }
 
     await bundle.complete(async () => {

@@ -334,6 +334,8 @@ jobs:
 
             if (worstVisualPage) {
               body += `- Visual: max mismatch ${worstVisualPage.metrics.maxMismatchRatio?.toFixed(4) ?? 'n/a'} on ${escapeMarkdownText(worstVisualPage.name)}\n`;
+            } else if (pages.some(page => page.steps?.visual === 'fail')) {
+              body += '- Visual: failed because no image could be compared\n';
             } else {
               body += '- Visual: skipped\n';
             }

@@ -1,6 +1,6 @@
 import type { AxeSummary } from "../runner/axe.js";
 import type { LighthouseSummary } from "../runner/lighthouse.js";
-import type { VisualDiffSummary } from "../runner/visualDiff.js";
+import type { VisualDiffResult, VisualDiffSummary } from "../runner/visualDiff.js";
 import type { RuntimeSignalSummary, ScreenshotResult } from "../runner/playwright.js";
 
 export const SCHEMA_VERSION = "1.1.0";
@@ -128,6 +128,19 @@ interface StatusComputationResult {
   };
 }
 
+// Both wire formats retain "diffed" with a null ratio when integrity checks skip a
+// comparison. Baseline creation and updates also have null ratios, by design.
+export function isUnverifiedComparison(result: VisualDiffResult): boolean {
+  return result.status === "diffed" && result.mismatchRatio === null;
+}
+
+// The wire-level maximum is numeric even when no view was compared.
+export function measuredMaxMismatchRatio(visual: VisualDiffSummary | null): number | null {
+  return visual?.results.some((result) => result.mismatchRatio !== null)
+    ? visual.maxMismatchRatio
+    : null;
+}
+
 function computeStatuses(
   a11y: AxeSummary | null,
   performance: LighthouseSummary | null,
@@ -140,7 +153,9 @@ function computeStatuses(
       options.failOnPerf &&
       Object.values(performance.budgetResults).some((passed) => !passed)
   );
-  const visualFail = Boolean(visual && options.failOnVisual && visual.failed);
+  const visualFail = Boolean(
+    visual?.failed && (options.failOnVisual || visual.results.some(isUnverifiedComparison))
+  );
 
   const steps: StatusComputationResult["steps"] = {
     playwright: "pass",

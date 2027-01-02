@@ -132,6 +132,53 @@ function createSummaryFixture(): AuditSummaryV2 {
 }
 
 describe("trend snapshot regression coverage", () => {
+  it("ignores an older snapshot's placeholder zero but retains a real visual regression", async () => {
+    const previous = createSummaryFixture();
+    const current = createSummaryFixture();
+    const result = {
+      name: "home",
+      currentPath: "screenshots/home.png",
+      baselinePath: "baselines/home.png",
+      diffPath: null,
+      mismatchRatio: null,
+      status: "baseline_created" as const
+    };
+    const before = previous.pages[0]!;
+    before.metrics.maxMismatchRatio = 0;
+    before.details.visual = {
+      threshold: 0.01,
+      failed: false,
+      maxMismatchRatio: 0,
+      results: [result]
+    };
+    const after = current.pages[0]!;
+    after.metrics.maxMismatchRatio = 0.25;
+    after.details.visual = {
+      ...before.details.visual,
+      failed: true,
+      maxMismatchRatio: 0.25,
+      results: [{ ...result, status: "diffed", mismatchRatio: 0.25, diffPath: "diffs/home.png" }]
+    };
+    current.rollup.visualFailures = 1;
+
+    const { buildTrendSummary } = await import("../src/audit/orchestration.js");
+    const trend = buildTrendSummary(
+      current,
+      { snapshot: previous, path: null, hadCorruptSnapshot: false, hadIncompatibleSnapshot: false },
+      "artifacts",
+      "artifacts/.wqg-history",
+      true,
+      [{ ...previous.rollup, startedAt: previous.startedAt, overallStatus: "pass", durationMs: 1 }],
+      30
+    );
+    expect(trend.insights.map(({ id }) => id)).toContain("trend:visual-regression");
+    expect(trend.pages[0]?.maxMismatchRatio).toEqual({
+      current: 0.25,
+      previous: null,
+      delta: null
+    });
+  });
+
   it("omits prior page comparisons when URL display values are redacted", async () => {
     const current = createSummaryFixture();
     const previous = createSummaryFixture();

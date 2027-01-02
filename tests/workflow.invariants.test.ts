@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -254,6 +256,40 @@ describe("workflow invariants", () => {
     expect(release).toContain('RELEASE_COMMIT="$(git rev-parse --verify HEAD)"');
   });
 
+  it.each([
+    { visual: "pass", ratio: 0, expected: "- Visual: max mismatch 0.0000 on home" },
+    { visual: "fail", ratio: null, expected: "- Visual: failed because no image could be compared" },
+    { visual: "skipped", ratio: null, expected: "- Visual: skipped" }
+  ])("summarizes a $visual visual step with ratio $ratio", ({ visual, ratio, expected }) => {
+    const source = readRepoFile(".github/workflows/quality-gate.yml");
+    const step = source.slice(source.indexOf("- name: Prepare PR summary comment"));
+    const script = step.match(/node <<'NODE'\n([\s\S]*?)\n\s+NODE\n/)?.[1];
+    expect(script).toBeTruthy();
+
+    const root = mkdtempSync(path.join(tmpdir(), "wqg-pr-summary-"));
+    try {
+      const output = path.join(root, "output.txt");
+      mkdirSync(path.join(root, "artifacts"));
+      writeFileSync(
+        path.join(root, "artifacts", "summary.v2.json"),
+        JSON.stringify({
+          overallStatus: visual === "fail" ? "fail" : "pass",
+          pages: [{ name: "home", steps: { visual }, metrics: { maxMismatchRatio: ratio } }]
+        })
+      );
+      const result = spawnSync(process.execPath, ["-"], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_OUTPUT: output },
+        input: script
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(readFileSync(output, "utf8").split("\n")).toContain(expected);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("keeps PR summary comments fork-safe and permission-tolerant", () => {
     const source = readRepoFile(".github/workflows/quality-gate.yml");
 
@@ -487,6 +523,10 @@ describe("workflow invariants", () => {
     expect(source).toContain("Install Playwright browsers (macOS/Windows)");
     expect(source).toContain("if: env.CHROME_PATH == '' && runner.os != 'Linux'");
     expect(source).toContain("npx playwright install chromium");
+    expectTextOrder(source, [
+      "run: npm run build -- --no-dts",
+      'node "${ACTION_ROOT_RUNTIME}/dist/cli.js" audit'
+    ]);
     expect(source).toContain("AUDIT_EXIT=$?");
     expect(source).toContain('if ! BUNDLE_OUTPUT="$(validate_completed_bundle)"; then');
     expect(source).toContain('echo "bundle-complete=true"');

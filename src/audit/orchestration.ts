@@ -4,7 +4,13 @@ import { readdir, readFile, unlink } from "node:fs/promises";
 import type { Config, UrlTarget } from "../config/schema.js";
 import { ensureDir, pathExists, writeJson } from "../utils/fs.js";
 import { resolveAuditedTarget, type TargetResolutionPolicy, UsageError } from "../utils/url.js";
-import type { StepStatus, Summary, SummaryV2 } from "../report/summary.js";
+import type { VisualDiffResult } from "../runner/visualDiff.js";
+import {
+  measuredMaxMismatchRatio,
+  type StepStatus,
+  type Summary,
+  type SummaryV2
+} from "../report/summary.js";
 
 const DEFAULT_TREND_HISTORY_DIR = ".wqg-history";
 const DEFAULT_TREND_MAX_SNAPSHOTS = 90;
@@ -29,6 +35,7 @@ export interface TargetAuditResult {
   target: ResolvedAuditTarget;
   summary: Summary;
   summaryV2: SummaryV2;
+  visualResults: VisualDiffResult[];
 }
 
 export interface TrendNumericDelta {
@@ -313,7 +320,10 @@ function isTrendPageSummaryCandidate(value: unknown): value is {
   );
 }
 
-function buildTrendInsights(points: TrendHistoryPoint[]): TrendInsight[] {
+function buildTrendInsights(
+  points: TrendHistoryPoint[],
+  pages: PageSummaryEntry[]
+): TrendInsight[] {
   if (points.length < 2) {
     return [];
   }
@@ -340,7 +350,13 @@ function buildTrendInsights(points: TrendHistoryPoint[]): TrendInsight[] {
     });
   }
 
-  if (latest.visualFailures > previous.visualFailures) {
+  // Historical totals can also include integrity failures. Only claim an increase
+  // if measured regressions alone exceed the previous total.
+  const measuredFailures = pages.filter(({ details }) => {
+    const visual = details.visual;
+    return visual && visual.maxMismatchRatio > visual.threshold;
+  }).length;
+  if (measuredFailures > previous.visualFailures) {
     insights.push({
       id: "trend:visual-regression",
       severity: "medium",
@@ -409,7 +425,7 @@ export function buildPageEntry(result: TargetAuditResult): PageSummaryEntry {
     metrics: {
       a11yViolations: summaryV2.a11y?.violations ?? 0,
       performanceScore: summaryV2.performance?.metrics.performanceScore ?? null,
-      maxMismatchRatio: summaryV2.visual?.maxMismatchRatio ?? null,
+      maxMismatchRatio: measuredMaxMismatchRatio(summaryV2.visual),
       consoleErrors: summaryV2.runtimeSignals.console.errorCount,
       jsErrors: summaryV2.runtimeSignals.jsErrors.total,
       failedRequests: summaryV2.runtimeSignals.network.failedRequests
@@ -564,7 +580,7 @@ export function buildTrendSummary(
   options: { allowPageComparisons?: boolean } = {}
 ): TrendDeltaSummary {
   const historyWithCurrent = [...historyPoints, toHistoryPoint(current)].slice(-dashboardWindow);
-  const trendInsights = buildTrendInsights(historyWithCurrent);
+  const trendInsights = buildTrendInsights(historyWithCurrent, current.pages);
 
   if (!enabled) {
     return {
@@ -617,6 +633,14 @@ export function buildTrendSummary(
   const pageDeltas: TrendPageDelta[] = current.pages.map((page) => {
     const key = `${page.name}::${page.url}`;
     const previousPage = previousPageMap.get(key);
+    // Older snapshots recorded zero for unmeasured pages. Page details are
+    // optional in historical data, so only correct a provable placeholder.
+    const priorResults = previousPage?.details?.visual?.results;
+    const priorRatio = previousPage?.metrics.maxMismatchRatio ?? null;
+    const placeholder =
+      priorRatio === 0 &&
+      Array.isArray(priorResults) &&
+      priorResults.every((result) => result?.mismatchRatio === null);
 
     return {
       name: page.name,
@@ -632,7 +656,7 @@ export function buildTrendSummary(
       ),
       maxMismatchRatio: toNullableTrendDelta(
         page.metrics.maxMismatchRatio,
-        previousPage?.metrics.maxMismatchRatio ?? null
+        placeholder ? null : priorRatio
       )
     };
   });
