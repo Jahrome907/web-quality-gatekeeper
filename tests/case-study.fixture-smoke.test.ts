@@ -1,28 +1,14 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rename, rm } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
-const SCRIPT_PATH = path.join(process.cwd(), "scripts", "case-study", "run-fixture-case-study.mjs");
+const SCRIPT_PATH = path.join("scripts", "case-study", "run-fixture-case-study.mjs");
 const CLI_ENTRY_FRAGMENT = "src/cli.ts";
-
-async function hideFile(filePath: string): Promise<() => Promise<void>> {
-  if (!existsSync(filePath)) {
-    return async () => {};
-  }
-
-  const hiddenPath = `${filePath}.wqg-hidden-${Date.now()}-${process.pid}`;
-  await rename(filePath, hiddenPath);
-  return async () => {
-    if (existsSync(hiddenPath)) {
-      await rename(hiddenPath, filePath);
-    }
-  };
-}
 
 describe("fixture case-study happy path", () => {
   const tempDirs: string[] = [];
@@ -114,55 +100,40 @@ describe("fixture case-study happy path", () => {
     });
   });
 
-  it("fails with an actionable error when WQG_CASE_STUDY_USE_DIST=true and dist CLI is missing", async () => {
-    const builtCliPath = path.join(process.cwd(), "dist", "cli.js");
-    const restoreBuiltCli = await hideFile(builtCliPath);
+  // Recreate a missing build without moving files another test or developer may be using.
+  async function runWithoutBuiltCli(preferDist: boolean) {
+    const root = await mkdtemp(path.join(tmpdir(), "wqg-case-cli-"));
+    tempDirs.push(root);
+    await cp("scripts", path.join(root, "scripts"), { recursive: true });
+    await copyFile("package.json", path.join(root, "package.json"));
 
-    try {
-      await expect(
-        execFileAsync("node", [SCRIPT_PATH], {
-          cwd: process.cwd(),
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            WQG_CASE_STUDY_USE_DIST: "true"
-          }
-        })
-      ).rejects.toMatchObject({
-        stderr: expect.stringContaining("WQG_CASE_STUDY_USE_DIST=true requires a built CLI")
-      });
-    } finally {
-      await restoreBuiltCli();
+    if (preferDist) {
+      // Forced dist must fail even when the local tsx fallback is present.
+      const tsx = path.join(
+        "node_modules",
+        ".bin",
+        process.platform === "win32" ? "tsx.cmd" : "tsx"
+      );
+      await mkdir(path.join(root, path.dirname(tsx)), { recursive: true });
+      await copyFile(tsx, path.join(root, tsx));
     }
+
+    return execFileAsync("node", [SCRIPT_PATH], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, WQG_CASE_STUDY_USE_DIST: String(preferDist) }
+    });
+  }
+
+  it("fails with an actionable error when WQG_CASE_STUDY_USE_DIST=true and dist CLI is missing", async () => {
+    await expect(runWithoutBuiltCli(true)).rejects.toMatchObject({
+      stderr: expect.stringContaining("WQG_CASE_STUDY_USE_DIST=true requires a built CLI")
+    });
   });
 
   it("fails with an actionable error when neither tsx nor dist CLI is available", async () => {
-    const builtCliPath = path.join(process.cwd(), "dist", "cli.js");
-    const tsxPath = path.join(
-      process.cwd(),
-      "node_modules",
-      ".bin",
-      process.platform === "win32" ? "tsx.cmd" : "tsx"
-    );
-    const restoreBuiltCli = await hideFile(builtCliPath);
-    const restoreTsx = await hideFile(tsxPath);
-
-    try {
-      await expect(
-        execFileAsync("node", [SCRIPT_PATH], {
-          cwd: process.cwd(),
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            WQG_CASE_STUDY_USE_DIST: "false"
-          }
-        })
-      ).rejects.toMatchObject({
-        stderr: expect.stringContaining("Unable to locate a runnable CLI")
-      });
-    } finally {
-      await restoreTsx();
-      await restoreBuiltCli();
-    }
+    await expect(runWithoutBuiltCli(false)).rejects.toMatchObject({
+      stderr: expect.stringContaining("Unable to locate a runnable CLI")
+    });
   });
 });
