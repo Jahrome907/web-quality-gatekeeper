@@ -16,8 +16,10 @@ type Handler = (...args: unknown[]) => void;
 
 function createPageHarness() {
   const handlers = new Map<string, Handler[]>();
+  const mainFrame = {};
 
   const page = {
+    mainFrame: () => mainFrame,
     on: vi.fn((event: string, callback: Handler) => {
       const existing = handlers.get(event) ?? [];
       handlers.set(event, [...existing, callback]);
@@ -75,6 +77,85 @@ describe("runtime signal extraction", () => {
     mockRetry.mockImplementation(async (fn: () => unknown) => fn());
   });
 
+  it.each(["HTTP 503", "net::ERR_EMPTY_RESPONSE"])(
+    "fails a main document navigation after load with %s",
+    async (reason) => {
+      const { page, emit } = createPageHarness();
+      mockLaunch.mockResolvedValue({ newContext: async () => ({ newPage: async () => page }) });
+      const request = {
+        isNavigationRequest: () => true,
+        frame: page.mainFrame,
+        url: () => "https://example.com/unavailable?view=private",
+        failure: () => ({ errorText: reason })
+      };
+      page.waitForTimeout.mockImplementation(async () => {
+        if (reason === "HTTP 503") {
+          emit("response", {
+            status: () => 503,
+            request: () => request,
+            url: request.url,
+            headers: () => ({})
+          });
+        } else {
+          emit("requestfailed", request);
+        }
+      });
+
+      const { openPage } = await import("../src/runner/playwright.js");
+      await expect(
+        openPage("https://example.com", createConfig() as never, { debug: vi.fn() } as never)
+      ).rejects.toThrow(
+        new Error(`Browser navigation failed with ${reason} for https://example.com/unavailable`)
+      );
+    }
+  );
+
+  it("accepts a successful retry after the timed-out attempt receives a late error", async () => {
+    const { page, emit } = createPageHarness();
+    mockLaunch.mockResolvedValue({ newContext: async () => ({ newPage: async () => page }) });
+    page.goto.mockRejectedValueOnce(new Error("page.goto: Timeout 30000ms exceeded."));
+    mockRetry.mockImplementationOnce(async (fn: () => Promise<unknown>) => {
+      await fn().catch(() => undefined);
+      emit("response", {
+        status: () => 504,
+        request: () => ({ isNavigationRequest: () => true, frame: page.mainFrame }),
+        url: () => "https://example.com/",
+        headers: () => ({})
+      });
+      return fn();
+    });
+    const { openPage } = await import("../src/runner/playwright.js");
+    await expect(
+      openPage("https://example.com", createConfig() as never, { debug: vi.fn() } as never)
+    ).resolves.toMatchObject({ page });
+  });
+
+  it("keeps subresource, subframe and superseded navigation failures diagnostic", async () => {
+    const { page, emit } = createPageHarness();
+    mockLaunch.mockResolvedValue({ newContext: async () => ({ newPage: async () => page }) });
+    page.waitForTimeout.mockImplementation(async () => {
+      for (const request of [
+        { isNavigationRequest: () => false, frame: page.mainFrame },
+        { isNavigationRequest: () => true, frame: () => ({}) }
+      ]) {
+        emit("response", { status: () => 503, request: () => request, headers: () => ({}) });
+        emit("requestfailed", request);
+      }
+      emit("requestfailed", {
+        isNavigationRequest: () => true,
+        frame: page.mainFrame,
+        failure: () => ({ errorText: "net::ERR_ABORTED" })
+      });
+    });
+    const { openPage } = await import("../src/runner/playwright.js");
+    const opened = await openPage(
+      "https://example.com",
+      createConfig() as never,
+      { debug: vi.fn() } as never
+    );
+    expect(opened.runtimeSignals.snapshot().network.failedRequests).toBe(3);
+  });
+
   it("collects and summarizes console/network/js error signals", async () => {
     const harness = createPageHarness();
     mockLaunch.mockResolvedValue({
@@ -95,9 +176,12 @@ describe("runtime signal extraction", () => {
     harness.emit("console", consoleMessage("warning", "Warn message"));
     harness.emit("request", { resourceType: () => "script" });
     harness.emit("request", { resourceType: () => "image" });
-    harness.emit("requestfailed");
-    harness.emit("response", { headers: () => ({ "content-length": "1200" }) });
-    harness.emit("response", { headers: () => ({ "content-length": "invalid" }) });
+    harness.emit("requestfailed", { isNavigationRequest: () => false });
+    harness.emit("response", { status: () => 200, headers: () => ({ "content-length": "1200" }) });
+    harness.emit("response", {
+      status: () => 200,
+      headers: () => ({ "content-length": "invalid" })
+    });
     harness.emit("pageerror", new Error("ReferenceError: x is not defined"));
 
     const snapshot = runtimeSignals.snapshot();

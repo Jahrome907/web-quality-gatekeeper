@@ -76,7 +76,7 @@ Audits write results under `artifacts/`, including when a completed check fails 
 
 Open `artifacts/report.html` for the human report. Automation should consume the JSON artifacts and validate stable contracts against the schemas in [`schemas/`](schemas/summary.v2.json).
 
-An HTTP status of 400 or higher for the navigated document fails the audit. Lighthouse also fails when a required measurement is missing or invalid instead of substituting a value. Console and JavaScript runtime counts are diagnostics for investigation; they are not standalone default gates.
+An HTTP status of 400 or higher for the navigated document fails the audit, including when the page navigates there after loading. Lighthouse also fails when a required measurement is missing or invalid instead of substituting a value. Console and JavaScript runtime counts are diagnostics for investigation; they are not standalone default gates.
 
 ## CLI essentials
 
