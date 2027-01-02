@@ -523,6 +523,10 @@ describe("workflow invariants", () => {
     expect(source).toContain("Install Playwright browsers (macOS/Windows)");
     expect(source).toContain("if: env.CHROME_PATH == '' && runner.os != 'Linux'");
     expect(source).toContain("npx playwright install chromium");
+    expectTextOrder(source, [
+      "run: npm run build -- --no-dts",
+      'node "${ACTION_ROOT_RUNTIME}/dist/cli.js" audit'
+    ]);
     expect(source).toContain("AUDIT_EXIT=$?");
     expect(source).toContain('if ! BUNDLE_OUTPUT="$(validate_completed_bundle)"; then');
     expect(source).toContain('echo "bundle-complete=true"');

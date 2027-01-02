@@ -120,7 +120,8 @@ runs:
     - name: Build
       working-directory: ${{ github.action_path }}
       shell: bash
-      run: npm run build
+      # The Action runs the CLI. Package and release builds still emit public declarations.
+      run: npm run build -- --no-dts
 
     - name: Run audit
       id: audit

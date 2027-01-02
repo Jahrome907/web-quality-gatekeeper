@@ -1,4 +1,3 @@
-import lighthouse, { desktopConfig } from "lighthouse";
 import { launch } from "chrome-launcher";
 import path from "node:path";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -42,6 +41,10 @@ const requireSync = createRequire(import.meta.url);
 
 const MAX_OPPORTUNITIES = 10;
 const LOCAL_DATA_ENV_KEY = "LOCAL" + "APP" + "DATA";
+
+export function loadLighthouse() {
+  return import("lighthouse");
+}
 
 class ResolverPinningRequiredError extends Error {
   constructor(readonly hostname: string) {
@@ -441,6 +444,7 @@ export async function runLighthouseAudit(
   auth: AuditAuth | null = null,
   options: LighthouseRunOptions = {}
 ): Promise<LighthouseSummary> {
+  const { default: lighthouse, desktopConfig } = await loadLighthouse();
   logger.debug("Running Lighthouse audit");
   const runtime = await createPortableLighthouseRuntime(outDir, logger);
   try {

@@ -1,10 +1,6 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
-const localRequire = createRequire(import.meta.url);
-const lighthouseEntry = localRequire.resolve("lighthouse");
-const lighthouseRequire = createRequire(lighthouseEntry);
-
 export interface PuppeteerRequestLike {
   isNavigationRequest: () => boolean;
   url: () => string;
@@ -29,7 +25,9 @@ interface PuppeteerModuleLike {
 }
 
 export async function loadLighthousePuppeteer(): Promise<PuppeteerModuleLike> {
-  const puppeteerEntry = lighthouseRequire.resolve("puppeteer-core");
+  // Resolve Puppeteer from the Lighthouse installation only when its browser is needed.
+  const lighthouseEntry = createRequire(import.meta.url).resolve("lighthouse");
+  const puppeteerEntry = createRequire(lighthouseEntry).resolve("puppeteer-core");
   const puppeteerModule = await import(pathToFileURL(puppeteerEntry).href);
   return (puppeteerModule.default ?? puppeteerModule) as PuppeteerModuleLike;
 }

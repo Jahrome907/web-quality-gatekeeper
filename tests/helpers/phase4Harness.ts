@@ -23,6 +23,7 @@ vi.mock("../../src/config/loadConfig.js", () => ({
   loadConfig: mockLoadConfig
 }));
 vi.mock("../../src/runner/playwright.js", () => ({
+  loadPlaywright: vi.fn(),
   openPage: mockOpenPage,
   runPlaywrightLifecycle: async (...args: unknown[]) => {
     const opened = await mockOpenPage(...args.slice(0, 5));
@@ -45,6 +46,7 @@ vi.mock("../../src/runner/axe.js", () => ({
   runAxeScan: mockRunAxeScan
 }));
 vi.mock("../../src/runner/lighthouse.js", () => ({
+  loadLighthouse: vi.fn(),
   runLighthouseAudit: mockRunLighthouseAudit
 }));
 vi.mock("../../src/runner/visualDiff.js", () => ({

@@ -1,7 +1,16 @@
 /* global console, process */
 import path from "node:path";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rename, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  symlink,
+  writeFile
+} from "node:fs/promises";
 import {
   ROOT,
   cleanupRepoRootNoise,
@@ -203,25 +212,9 @@ async function runPackSmoke() {
       cwd: consumerDir
     });
 
-    await runChecked(
-      "node",
-      [
-        "--input-type=module",
-        "--eval",
-        [
-          'const pkg = await import("web-quality-gatekeeper");',
-          'const { createRequire } = await import("node:module");',
-          "const require = createRequire(import.meta.url);",
-          'if (typeof pkg.runAudit !== "function") throw new Error("Missing runAudit export");',
-          'if (typeof pkg.SCHEMA_VERSION !== "string") throw new Error("Missing SCHEMA_VERSION export");',
-          'for (const subpath of ["web-quality-gatekeeper/schemas/summary.v1.json", "web-quality-gatekeeper/schemas/summary.v2.json", "web-quality-gatekeeper/schemas/pr-risk-ledger.v1.json", "web-quality-gatekeeper/configs/default.json"]) require.resolve(subpath);'
-        ].join(" ")
-      ],
-      {
-        cwd: consumerDir,
-        shell: false
-      }
-    );
+    const apiSmokePath = path.join(consumerDir, "packaged-api.mjs");
+    await copyFile(path.join(ROOT, "tests", "fixtures", "packaged-api.mjs"), apiSmokePath);
+    await runChecked("node", [apiSmokePath], { cwd: consumerDir, shell: false });
     await writeFile(
       typeSmokePath,
       [

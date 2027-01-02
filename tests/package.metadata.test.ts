@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const loadBrowserEngine = vi.hoisted(() => vi.fn(() => ({})));
+vi.mock("playwright", loadBrowserEngine);
+vi.mock("lighthouse", loadBrowserEngine);
 
 interface PackageJson {
   bin?: Record<string, string>;
@@ -16,6 +20,13 @@ function readPackageJson(): PackageJson {
 }
 
 describe("package metadata", () => {
+  it("can import the public API without loading Playwright or Lighthouse", async () => {
+    const { runAudit } = await import("../src/index.js");
+
+    expect(runAudit).toBeTypeOf("function");
+    expect(loadBrowserEngine).not.toHaveBeenCalled();
+  });
+
   it("advertises the CLI, ESM entry, and public API declarations", () => {
     const pkg = readPackageJson();
 
