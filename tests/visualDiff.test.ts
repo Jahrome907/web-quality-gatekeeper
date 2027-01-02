@@ -346,7 +346,13 @@ describe("runVisualDiff", () => {
     }
   });
 
-  it("flags integrity mismatch from baseline manifest and skips diffing", async () => {
+  it.each([
+    {
+      title: "flags integrity mismatch from baseline manifest and skips diffing",
+      checksum: createHash("sha256").update(Buffer.from("not-real")).digest("hex")
+    },
+    { title: "rejects an empty recorded checksum without replacing it", checksum: "" }
+  ])("$title", async ({ checksum }) => {
     const { tempDir, baselineDir, diffDir, currentDir } = await createWorkspace();
     const logger = createLogger();
 
@@ -361,17 +367,13 @@ describe("runVisualDiff", () => {
     await writePng(baselinePath, baseline);
     await writePng(currentPath, current);
 
-    const checksum = createHash("sha256").update(Buffer.from("not-real")).digest("hex");
-    await writeFile(
-      path.join(baselineDir, "baseline-manifest.json"),
-      JSON.stringify({
-        version: 1,
-        generatedAt: "2026-01-01T00:00:00.000Z",
-        checksums: {
-          "home.png": checksum
-        }
-      })
-    );
+    const manifestPath = path.join(baselineDir, "baseline-manifest.json");
+    const manifest = JSON.stringify({
+      version: 1,
+      generatedAt: "2026-01-01T00:00:00.000Z",
+      checksums: { "home.png": checksum }
+    });
+    await writeFile(manifestPath, manifest, "utf8");
 
     try {
       const summary = await runVisualDiff(
@@ -392,6 +394,7 @@ describe("runVisualDiff", () => {
         mismatchRatio: null,
         status: "diffed"
       });
+      expect(await readFile(manifestPath, "utf8")).toBe(manifest);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("Baseline integrity check failed"));
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("Skipping comparison"));
     } finally {
@@ -461,6 +464,7 @@ describe("runVisualDiff", () => {
     await writePng(baselinePath, baseline);
     await writePng(currentPath, current);
 
+    const copyPixels = vi.spyOn(PNG, "bitblt");
     try {
       const summary = await runVisualDiff(
         [{ name: "home", path: currentPath, url: "https://example.com", fullPage: true }],
@@ -479,7 +483,11 @@ describe("runVisualDiff", () => {
 
       expect(summary.failed).toBe(false);
       expect(summary.results[0]?.mismatchRatio).toBe(0);
+      expect(copyPixels).not.toHaveBeenCalled();
+      expect(await readFile(currentPath)).toEqual(PNG.sync.write(current));
+      expect(await readFile(baselinePath)).toEqual(PNG.sync.write(baseline));
     } finally {
+      copyPixels.mockRestore();
       await rm(tempDir, { recursive: true, force: true });
     }
   });

@@ -60,9 +60,11 @@ jobs:
 
 The `policy` input is optional; this example uses the Action defaults. The upload condition retains completed failing audits while excluding interrupted output. Authenticated or internal audits should keep publication disabled unless the output is deliberately safe to share.
 
-To intentionally omit visual comparison, set `toggles.visual` to `false` in the configuration. `--no-fail-on-visual` only permits completed visual diffs; it does not bypass a missing baseline.
+To intentionally omit visual comparison, set `toggles.visual` to `false` in the configuration. `--no-fail-on-visual` permits a measured difference above the threshold. A missing baseline, unreadable manifest or checksum mismatch still fails the audit. Restore the reviewed images and their matching `baseline-manifest.json` before retrying.
 
 ## Audit output
+
+Use `steps.visual` for the gate decision. `visual.failed` and `rollup.visualFailures` include findings allowed by a relaxed threshold. In `summary.v2.json`, `pages[].metrics.maxMismatchRatio` is `null` when no view was compared. A measured match is `0`.
 
 Downloaded reports include current screenshots and diff images. To use the baseline slider, extract the files into the original output directory (usually `artifacts/`) in a checkout containing the matching baselines.
 

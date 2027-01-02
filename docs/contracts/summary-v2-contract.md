@@ -60,6 +60,10 @@ Run `npm run contracts:check` to verify that:
 | `metrics`       | `object`           | Yes      | Quick rollup metrics for dashboards.             |
 | `details`       | `object`           | Yes      | Canonical per-page v2 payload.                   |
 
+`metrics.maxMismatchRatio` is `null` when no view was compared, for example while
+creating a baseline or when its integrity check fails. A measured match is `0`.
+`details.visual.maxMismatchRatio` stays numeric and is `0` in both cases.
+
 ## Canonical Details Contract (`pages[].details`)
 
 `pages[].details` is the canonical per-page structure.

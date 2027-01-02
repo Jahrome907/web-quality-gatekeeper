@@ -88,26 +88,6 @@ function checksumsSignature(checksums: Record<string, string>): string {
   return JSON.stringify(entries);
 }
 
-async function verifyBaselineIntegrity(
-  baselinePath: string,
-  expectedHash: string | undefined,
-  logger: Logger
-): Promise<boolean> {
-  if (!expectedHash) {
-    return true; // No hash to verify against
-  }
-  const buffer = await readFile(baselinePath);
-  const actualHash = computeSha256(buffer);
-  if (actualHash !== expectedHash) {
-    logger.warn(
-      `Baseline integrity check failed for ${path.basename(baselinePath)}. ` +
-        `Expected: ${expectedHash.slice(0, 12)}..., Got: ${actualHash.slice(0, 12)}...`
-    );
-    return false;
-  }
-  return true;
-}
-
 export type VisualStatus = "baseline_created" | "baseline_updated" | "diffed";
 
 export interface VisualDiffResult {
@@ -145,14 +125,12 @@ export interface VisualDiffRuntimeOptions {
 }
 
 function normalizePng(png: PNG, width: number, height: number): PNG {
+  if (png.width === width && png.height === height) {
+    return png;
+  }
   const normalized = new PNG({ width, height });
   PNG.bitblt(png, normalized, 0, 0, png.width, png.height, 0, 0);
   return normalized;
-}
-
-async function readPng(filePath: string): Promise<PNG> {
-  const buffer = await readFile(filePath);
-  return PNG.sync.read(buffer);
 }
 
 async function writePng(filePath: string, png: PNG): Promise<void> {
@@ -290,7 +268,8 @@ export async function runVisualDiff(
       if (!fileName.toLowerCase().endsWith(".png")) {
         continue;
       }
-      if (newChecksums[fileName]) {
+      // Backfill only absent entries. An empty recorded checksum must fail verification.
+      if (newChecksums[fileName] !== undefined) {
         continue;
       }
       const baselinePath = path.join(baselineDir, fileName);
@@ -363,10 +342,15 @@ export async function runVisualDiff(
       continue;
     }
 
-    // Security: Verify baseline integrity before comparison
+    // Decode the exact bytes verified here, even if the file changes afterward.
     const expectedHash = newChecksums[baseName];
-    const integrityOk = await verifyBaselineIntegrity(baselinePath, expectedHash, logger);
-    if (!integrityOk) {
+    const baselineBytes = await readFile(baselinePath);
+    const actualHash = computeSha256(baselineBytes);
+    if (expectedHash !== undefined && actualHash !== expectedHash) {
+      logger.warn(
+        `Baseline integrity check failed for ${baseName}. ` +
+          `Expected: ${expectedHash.slice(0, 12)}..., Got: ${actualHash.slice(0, 12)}...`
+      );
       logger.warn(`Skipping comparison for ${shot.name} due to integrity failure`);
       failed = true;
       results.push({
@@ -380,14 +364,13 @@ export async function runVisualDiff(
       continue;
     }
 
-    if (!expectedHash) {
-      const buffer = await readFile(baselinePath);
-      newChecksums[baseName] = computeSha256(buffer);
+    if (expectedHash === undefined) {
+      newChecksums[baseName] = actualHash;
       backfilledChecksums += 1;
     }
 
-    const currentPng = await readPng(shot.path);
-    const baselinePng = await readPng(baselinePath);
+    const currentPng = PNG.sync.read(await readFile(shot.path));
+    const baselinePng = PNG.sync.read(baselineBytes);
     const width = Math.max(currentPng.width, baselinePng.width);
     const height = Math.max(currentPng.height, baselinePng.height);
     const currentNormalized = normalizePng(currentPng, width, height);

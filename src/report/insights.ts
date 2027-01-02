@@ -1,4 +1,10 @@
-import type { SummaryV2, InsightsSummary, RemediationInsight, InsightSeverity } from "./summary.js";
+import {
+  isUnverifiedComparison,
+  type SummaryV2,
+  type InsightsSummary,
+  type RemediationInsight,
+  type InsightSeverity
+} from "./summary.js";
 
 const DEFAULT_LIMIT = 10;
 
@@ -245,6 +251,23 @@ export function buildInsights(
 
   if (summary.visual?.failed && summary.visual.results.length > 0) {
     for (const result of summary.visual.results) {
+      if (isUnverifiedComparison(result)) {
+        recommendations.push({
+          id: `visual-integrity:${result.name}`,
+          source: "visual",
+          severity: "high",
+          title: `Restore baseline integrity for ${result.name}`,
+          why: "The baseline could not be verified, so the visual comparison was skipped.",
+          evidence: [`No mismatch ratio or diff image was produced for ${result.name}.`],
+          remediation: [
+            "Restore the reviewed baseline PNG and its matching baseline-manifest.json."
+          ],
+          verification: ["Rerun the audit and confirm this image has a measured mismatch ratio."],
+          expectedImpact: "The visual gate can detect changes against the reviewed image.",
+          references: []
+        });
+        continue;
+      }
       if (result.mismatchRatio === null || result.mismatchRatio <= summary.visual.threshold) {
         continue;
       }
