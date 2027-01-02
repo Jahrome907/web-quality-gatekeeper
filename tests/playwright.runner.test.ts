@@ -2133,6 +2133,37 @@ describe("playwright runner", () => {
     });
   });
 
+  it.each([
+    {
+      kind: "duplicate",
+      names: ["Home Page", "Home@Page", "Home Page-02", "HOME PAGE", "Home Page-04"],
+      expected: ["home-page", "home-page-03", "home-page-02", "home-page-05", "home-page-04"]
+    },
+    {
+      kind: "viewport",
+      names: ["Product", "Product--vp-01", "Product--vp-01-02"],
+      expected: ["product", "product--vp-01-03", "product--vp-01", "product--vp-01-02"]
+    }
+  ])("keeps configured names distinct from $kind suffixes", async ({ kind, names, expected }) => {
+    const page = createPageDouble();
+    const { captureScreenshots } = await import("../src/runner/playwright.js");
+    const outDir = path.resolve(process.cwd(), "artifacts/screenshots");
+    const results = await captureScreenshots(
+      page as never,
+      "https://example.com",
+      {
+        screenshots: names.map((name, i) => ({ name, path: `/${i}`, fullPage: i === 0 })),
+        screenshotGallery: { enabled: kind === "viewport", maxScreenshotsPerPath: 2 }
+      } as never,
+      outDir,
+      { debug: vi.fn() } as never
+    );
+
+    const paths = expected.map((stem) => path.join(outDir, `${stem}.png`));
+    expect(results.map((result) => result.path)).toEqual(paths);
+    expect(page.screenshot.mock.calls.map(([options]) => options.path)).toEqual(paths);
+  });
+
   it("captures additional viewport screenshots when screenshot gallery mode is enabled", async () => {
     const page = createPageDouble();
     const logger = { debug: vi.fn() };
