@@ -1,7 +1,7 @@
 import { gatekeeperLogoUrl } from "./brand.js";
 import { comparisonScript } from "./imageComparison.js";
 import { reportStyles } from "./reportStyles.js";
-import type { Summary, SummaryV2 } from "../summary.js";
+import { isUnverifiedComparison, type Summary, type SummaryV2 } from "../summary.js";
 import type { ReportViewModel } from "../viewModel.js";
 
 type VitalState = "pass" | "needs-improvement" | "fail" | "unknown";
@@ -754,6 +754,7 @@ export function renderReportTemplate(
   const visualCards =
     visual && visual.results.length > 0
       ? visual.results.map((result) => {
+          const unverified = visual.failed && isUnverifiedComparison(result);
           const mismatch =
             result.mismatchRatio !== null ? formatRatio(result.mismatchRatio) : "n/a";
           const baselinePath = normalizeAssetPath(result.baselinePath, rebaseAssetPath);
@@ -763,12 +764,13 @@ export function renderReportTemplate(
             <article class="visual-card card">
               <header>
                 <h3>${escapeHtml(result.name)}</h3>
-                <div class="visual-meta">${statusPill(result.status)}${
+                <div class="visual-meta">${statusPill(unverified ? "fail" : result.status)}${
                   result.engine ? `<span>${escapeHtml(result.engine)}</span>` : ""
                 }</div>
               </header>
+              ${unverified ? "<p>Baseline integrity check failed. Restore the reviewed image and manifest before comparing.</p>" : ""}
               ${
-                baselinePath && currentPath
+                !unverified && baselinePath && currentPath
                   ? `<details class="comparison-preview">
                 <summary>Compare images</summary>
                 <wqg-compare data-baseline-help="Extract the downloaded report into its original output directory in the checkout containing the reviewed baselines.">

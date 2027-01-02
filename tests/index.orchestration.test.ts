@@ -46,31 +46,10 @@ vi.mock("../src/runner/lighthouse.js", () => ({
 vi.mock("../src/runner/visualDiff.js", () => ({
   runVisualDiff: mockRunVisualDiff
 }));
-vi.mock("../src/report/summary.js", () => ({
+vi.mock(import("../src/report/summary.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   buildSummary: mockBuildSummary,
-  buildSummaryV2: mockBuildSummaryV2,
-  SCHEMA_VERSION: "1.1.0",
-  SCHEMA_VERSION_V2: "2.3.0",
-  SUMMARY_SCHEMA_POINTERS: {
-    v1: "https://raw.githubusercontent.com/Jahrome907/web-quality-gatekeeper/v1/schemas/summary.v1.json",
-    v2: "https://raw.githubusercontent.com/Jahrome907/web-quality-gatekeeper/v2/schemas/summary.v2.json"
-  },
-  SUMMARY_SCHEMA_VERSIONS: {
-    v1: "1.1.0",
-    v2: "2.3.0"
-  },
-  SUMMARY_ARTIFACT_NAMES: {
-    summary: "summary.json",
-    summaryV2: "summary.v2.json",
-    report: "report.html",
-    actionPlan: "action-plan.md"
-  },
-  SUMMARY_V2_COMPATIBILITY_NOTE:
-    "summary.json remains v1-compatible. summary.v2.json contains multipage and trend fields.",
-  SUMMARY_SCHEMA_URI_V2:
-    "https://raw.githubusercontent.com/Jahrome907/web-quality-gatekeeper/v2/schemas/summary.v2.json",
-  SUMMARY_SCHEMA_URI:
-    "https://raw.githubusercontent.com/Jahrome907/web-quality-gatekeeper/v1/schemas/summary.v1.json"
+  buildSummaryV2: mockBuildSummaryV2
 }));
 vi.mock("../src/report/html.js", () => ({
   buildHtmlReport: mockBuildHtmlReport

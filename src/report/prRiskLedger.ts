@@ -1,5 +1,5 @@
 import type { AuditSummaryV2 } from "../audit/orchestration.js";
-import type { InsightSeverity, InsightSource } from "./summary.js";
+import { isUnverifiedComparison, type InsightSeverity, type InsightSource } from "./summary.js";
 
 export const PR_RISK_LEDGER_ARTIFACT_NAMES = {
   json: "pr-risk-ledger.json",
@@ -193,18 +193,42 @@ export function buildPrRiskLedger(summary: AuditSummaryV2): PrRiskLedger {
   }
 
   if (summary.rollup.visualFailures > 0) {
-    entries.push({
-      id: "visual:diff-failures",
-      severity: "medium",
-      source: "visual",
-      title: "Visual regression threshold exceeded",
-      affectedSurfaces: toAffectedSurfaces(summary, (page) => page.steps.visual === "fail"),
-      evidence: [`Visual failures: ${summary.rollup.visualFailures}`],
-      recommendedAction:
-        "Review diff artifacts and update baselines only for intentional UI changes.",
-      verification:
-        "Confirm the diff artifact matches an approved visual change or rerun after fixing the UI."
-    });
+    const incomplete: string[] = [];
+    const changed: string[] = [];
+    for (const page of summary.pages) {
+      const visual = page.details.visual;
+      if (!visual?.failed) continue;
+      // Different screenshots on the same page can require both actions.
+      if (visual.results.some(isUnverifiedComparison)) incomplete.push(toPageSurface(page));
+      if (visual.maxMismatchRatio > visual.threshold) changed.push(toPageSurface(page));
+    }
+    if (incomplete.length > 0) {
+      entries.push({
+        id: "visual:integrity",
+        severity: "high",
+        source: "visual",
+        title: "Visual comparisons incomplete",
+        affectedSurfaces: incomplete,
+        evidence: [`Pages with skipped visual comparisons: ${incomplete.length}`],
+        recommendedAction:
+          "Restore baseline integrity using the reviewed PNGs and their matching manifest.",
+        verification: "Rerun all comparisons and review any remaining visual differences."
+      });
+    }
+    if (changed.length > 0) {
+      entries.push({
+        id: "visual:diff-failures",
+        severity: "medium",
+        source: "visual",
+        title: "Visual regression threshold exceeded",
+        affectedSurfaces: changed,
+        evidence: [`Visual failures: ${changed.length}`],
+        recommendedAction:
+          "Review diff artifacts and update baselines only for intentional UI changes.",
+        verification:
+          "Confirm the diff artifact matches an approved visual change or rerun after fixing the UI."
+      });
+    }
   }
 
   const consoleErrors = sumPageMetric(summary, (page) => page.metrics.consoleErrors);

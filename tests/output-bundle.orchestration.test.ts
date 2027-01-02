@@ -1,7 +1,9 @@
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { PNG } from "pngjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatSummaryAsMarkdown } from "../src/report/markdown.js";
 
 const { mockLoadConfig, mockRunAxeScan, mockRunLighthouseAudit, mockCaptureScreenshots } =
   vi.hoisted(() => ({
@@ -54,9 +56,6 @@ vi.mock("../src/runner/axe.js", () => ({
 }));
 vi.mock("../src/runner/lighthouse.js", () => ({
   runLighthouseAudit: mockRunLighthouseAudit
-}));
-vi.mock("../src/runner/visualDiff.js", () => ({
-  runVisualDiff: vi.fn()
 }));
 
 const roots: string[] = [];
@@ -113,7 +112,9 @@ beforeEach(() => {
     async (_page: object, url: string, _config: object, screenshotDir: string) => {
       await mkdir(screenshotDir, { recursive: true });
       const screenshotPath = path.join(screenshotDir, "home.png");
-      await writeFile(screenshotPath, url, "utf8");
+      const image = new PNG({ width: 1, height: 1 });
+      image.data.fill(255);
+      await writeFile(screenshotPath, PNG.sync.write(image));
       return [{ name: "home", path: screenshotPath, url, fullPage: true }];
     }
   );
@@ -124,6 +125,84 @@ afterEach(async () => {
 });
 
 describe("output bundle orchestration", () => {
+  it("relaxes measured visual changes but fails when a baseline cannot be verified", async () => {
+    const root = await mkdtemp(path.join(process.cwd(), ".tmp-output-orchestration-"));
+    roots.push(root);
+    const out = path.join(root, "artifacts");
+    const baselineDir = path.join(root, "baselines");
+    const { runAudit } = await import("../src/index.js");
+    mockLoadConfig.mockResolvedValue(
+      config({ toggles: { a11y: false, perf: false, visual: true }, trends: { enabled: true } })
+    );
+    const audit = (setBaseline = false) =>
+      runAudit("http://127.0.0.1:4173/", {
+        config: "ignored.json",
+        out,
+        baselineDir,
+        setBaseline,
+        failOnA11y: true,
+        failOnPerf: true,
+        failOnVisual: false,
+        verbose: false,
+        allowInternalTargets: true
+      });
+
+    await mkdir(baselineDir);
+    const baseline = path.join(baselineDir, "home.png");
+    const image = new PNG({ width: 1, height: 1 });
+    image.data.set([0, 0, 0, 255]);
+    await writeFile(baseline, PNG.sync.write(image));
+    const measured = await audit();
+    expect(measured.exitCode).toBe(0);
+    expect(measured.summary.visual?.results[0]?.mismatchRatio).toBe(1);
+    expect(measured.summary.steps.visual).toBe("pass");
+    const relaxed = formatSummaryAsMarkdown(measured.summaryV2);
+    expect.soft(relaxed).toContain("**Visual gate failed**: no");
+    expect(relaxed).toContain("**Max mismatch ratio**: 1");
+    expect.soft(formatSummaryAsMarkdown(measured.summary)).toContain("| Failed | no |");
+
+    // The first run backfilled the manifest. A replacement PNG must not be approved implicitly.
+    image.data.fill(255);
+    await writeFile(baseline, PNG.sync.write(image));
+    const skipped = await audit();
+    expect(skipped.exitCode).toBe(1);
+    expect(skipped.summary.steps.visual).toBe("fail");
+    expect(skipped.summaryV2.pages[0]?.steps.visual).toBe("fail");
+    expect(skipped.summaryV2.rollup.failedPages).toBe(1);
+    expect(skipped.summary.visual?.results[0]).toMatchObject({
+      diffPath: null,
+      mismatchRatio: null
+    });
+    expect(existsSync(path.join(out, "diffs/home.png"))).toBe(false);
+    expect(await readFile(path.join(out, "report.html"), "utf8")).toContain("Baseline integrity");
+    expect(await readFile(path.join(out, "action-plan.md"), "utf8")).toMatch(/baseline integrity/i);
+    const ledger = await readFile(path.join(out, "pr-risk-ledger.json"), "utf8");
+    expect(ledger).toMatch(/baseline integrity/i);
+    expect(ledger).not.toContain("Visual regression threshold exceeded");
+    expect.soft(skipped.summaryV2.pages[0]?.metrics.maxMismatchRatio).toBeNull();
+    expect.soft(skipped.summaryV2.trend.pages[0]?.maxMismatchRatio).toEqual({
+      current: null,
+      previous: 1,
+      delta: null
+    });
+    const report = formatSummaryAsMarkdown(skipped.summaryV2);
+    expect(report).toContain("**Visual gate failed**: yes");
+    expect.soft(report).toContain("**Max mismatch ratio**: n/a");
+    expect.soft(report).toContain("| home | skipped \\(baseline integrity\\) |");
+
+    const updated = await audit(true);
+    expect.soft(updated.summaryV2.pages[0]?.metrics.maxMismatchRatio).toBeNull();
+    const identical = await audit();
+    expect(identical.summaryV2.pages[0]?.metrics.maxMismatchRatio).toBe(0);
+    expect.soft(identical.summaryV2.trend.pages[0]?.maxMismatchRatio.delta).toBeNull();
+    await writeFile(path.join(baselineDir, "baseline-manifest.json"), "{");
+    const corrupt = await audit();
+    expect(corrupt.exitCode).toBe(1);
+    expect(corrupt.summaryV2.trend.insights.map(({ id }) => id)).not.toContain(
+      "trend:visual-regression"
+    );
+  });
+
   it("publishes only current targets and enabled-check evidence with final output paths", async () => {
     const root = await mkdtemp(path.join(process.cwd(), ".tmp-output-orchestration-"));
     roots.push(root);

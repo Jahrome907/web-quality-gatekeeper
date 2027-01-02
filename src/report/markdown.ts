@@ -1,4 +1,10 @@
-import type { Summary, SummaryV2, StepStatus } from "./summary.js";
+import {
+  isUnverifiedComparison,
+  measuredMaxMismatchRatio,
+  type Summary,
+  type SummaryV2,
+  type StepStatus
+} from "./summary.js";
 
 type OverallStatus = "pass" | "fail";
 
@@ -202,7 +208,7 @@ function countFailedPerformanceBudgets(summary: SummaryV2): number {
 }
 
 function toSinglePageAggregate(summary: SummaryV2): AggregateSummaryV2Like {
-  const maxMismatchRatio = summary.visual?.maxMismatchRatio ?? null;
+  const maxMismatchRatio = measuredMaxMismatchRatio(summary.visual);
   return {
     $schema: summary.$schema,
     schemaVersion: summary.schemaVersion,
@@ -311,7 +317,7 @@ function renderTrendSection(lines: string[], trend: TrendDeltaSummary): void {
     } | ${formatDelta(trend.metrics.performanceBudgetFailures.delta)} |`
   );
   lines.push(
-    `| Visual failures | ${formatNumber(trend.metrics.visualFailures.current)} | ${
+    `| Pages with visual findings | ${formatNumber(trend.metrics.visualFailures.current)} | ${
       trend.metrics.visualFailures.previous ?? "n/a"
     } | ${formatDelta(trend.metrics.visualFailures.delta)} |`
   );
@@ -399,7 +405,7 @@ function renderAggregateSummary(summary: AggregateSummaryV2Like): string {
   lines.push(`| Failed pages | ${summary.rollup.failedPages} |`);
   lines.push(`| A11y violations | ${summary.rollup.a11yViolations} |`);
   lines.push(`| Performance budget failures | ${summary.rollup.performanceBudgetFailures} |`);
-  lines.push(`| Visual failures | ${summary.rollup.visualFailures} |`);
+  lines.push(`| Pages with visual findings | ${summary.rollup.visualFailures} |`);
   lines.push("");
 
   renderTrendSection(lines, summary.trend);
@@ -508,14 +514,18 @@ function renderAggregateSummary(summary: AggregateSummaryV2Like): string {
       lines.push("### Visual Views");
       lines.push("");
       lines.push(`- **Threshold**: ${details.visual.threshold}`);
-      lines.push(`- **Max mismatch ratio**: ${formatNumber(details.visual.maxMismatchRatio, 4)}`);
-      lines.push(`- **Visual gate failed**: ${details.visual.failed ? "yes" : "no"}`);
+      const maximum = measuredMaxMismatchRatio(details.visual);
+      lines.push(`- **Max mismatch ratio**: ${formatNumber(maximum, 4)}`);
+      lines.push(`- **Visual gate failed**: ${page.steps.visual === "fail" ? "yes" : "no"}`);
       lines.push("");
       lines.push("| View | Status | Engine | Mismatch Ratio | Current | Baseline | Diff |");
       lines.push("|---|---|---|---:|---|---|---|");
       for (const result of details.visual.results) {
+        const status = isUnverifiedComparison(result)
+          ? "skipped (baseline integrity)"
+          : result.status;
         lines.push(
-          `| ${escapeTableCell(result.name)} | ${escapeTableCell(result.status)} | ${escapeTableCell(
+          `| ${escapeTableCell(result.name)} | ${escapeTableCell(status)} | ${escapeTableCell(
             result.engine ?? "n/a"
           )} | ${
             result.mismatchRatio === null ? "n/a" : formatNumber(result.mismatchRatio, 4)
@@ -613,9 +623,10 @@ function renderLegacySummary(summary: Summary): string {
     lines.push("");
     lines.push("| Metric | Value |");
     lines.push("|---|---:|");
-    lines.push(`| Max mismatch ratio | ${formatNumber(summary.visual.maxMismatchRatio, 4)} |`);
+    const maximum = measuredMaxMismatchRatio(summary.visual);
+    lines.push(`| Max mismatch ratio | ${formatNumber(maximum, 4)} |`);
     lines.push(`| Threshold | ${summary.visual.threshold} |`);
-    lines.push(`| Failed | ${summary.visual.failed ? "yes" : "no"} |`);
+    lines.push(`| Failed | ${summary.steps.visual === "fail" ? "yes" : "no"} |`);
     lines.push("");
   }
 

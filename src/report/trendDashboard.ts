@@ -74,7 +74,7 @@ export function buildTrendDashboardHtml(trend: TrendDeltaSummary): string {
           <th>Failed Pages</th>
           <th>A11y Violations</th>
           <th>Perf Budget Failures</th>
-          <th>Visual Failures</th>
+          <th>Pages with visual findings</th>
           <th>Duration (ms)</th>
         </tr>
       </thead>
