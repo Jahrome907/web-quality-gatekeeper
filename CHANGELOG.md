@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.0] - 2027-01-02
+
+### Fixed
+
+- Fail the audit when a page navigates to an error document or loses its connection after loading. Previously the error page could be captured and approved as a baseline.
+- Fail the visual check when a baseline image or its manifest cannot be verified, including with `--no-fail-on-visual`. That option now only permits measured differences.
+- Leave every baseline unchanged when a page fails during `--set-baseline`. Previously the pages audited before the failure were already replaced.
+- Save every screenshot to its own file. Previously the names `Hero A`, `Hero@A` and `Hero A-02` produced two files, and a change could go unnoticed. If your captures shared a file, the next audit reports a missing baseline. Review the new images, then run `--set-baseline`.
+- Load baseline images in reports when a folder name contains `#` or `%`.
+- Show in reports, the action plan and the PR Risk Ledger whether a visual check found a difference or could not compare the images.
+
+### Changed
+
+- `pages[].metrics.maxMismatchRatio` in `summary.v2.json` is `null` when no view was compared. A measured match is still `0`.
+- The CLI and API load Playwright and Lighthouse only when an audit starts, which shortens `wqg --help` and imports.
+- The Action uses Lighthouse 13.9.1 instead of 13.6.0. Scores can differ slightly from earlier runs.
+
+### Security
+
+- Update the locked `ws`, `minimatch`, `brace-expansion` and `@isaacs/nonrecursive-glob-match`, and drop `glob`, to fix published denial-of-service and path-matching advisories. Existing npm installs can run `npm update`.
+
 ## [6.0.0] - 2026-12-01
 
 ### Fixed
@@ -471,7 +492,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI workflow with PR comment posting
 - Dependabot configuration for automated dependency updates
 
-[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v6.0.0...HEAD
+[Unreleased]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v6.1.0...HEAD
+[6.1.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.2...v6.0.0
 [5.0.2]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.1...v5.0.2
 [5.0.1]: https://github.com/Jahrome907/web-quality-gatekeeper/compare/v5.0.0...v5.0.1
